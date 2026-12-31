@@ -1,15 +1,31 @@
 "use strict";
 
-const crypto = require("node:crypto");
-const { SEED_QUESTIONS } = require("../data/seed_questions");
-const { EXTRA_VVI_QUESTIONS } = require("../data/extra_vvi_questions");
-const { generateMathV2, generateReasoningV2 } = require("../data/procedural_engine");
-const {
-  detectSubject,
-  detectLanguageStyle,
-  solveDoubtFromBank,
-  generateStudyNotes
-} = require("../data/notes_and_doubt");
+const crypto = require("crypto");
+
+let SEED_QUESTIONS = [];
+let EXTRA_VVI_QUESTIONS = [];
+let generateMathV2 = null;
+let generateReasoningV2 = null;
+let detectSubject = () => "General Knowledge";
+let detectLanguageStyle = () => "Bilingual";
+let solveDoubtFromBank = () => ({ detectedSubject: "General Knowledge", answer: "Unavailable", explanation: "", tip: "", related: [] });
+let generateStudyNotes = () => ({ keyPoints: [], flashcards: [] });
+let INIT_ERROR = null;
+
+try {
+  ({ SEED_QUESTIONS } = require("../data/seed_questions"));
+  ({ EXTRA_VVI_QUESTIONS } = require("../data/extra_vvi_questions"));
+  ({ generateMathV2, generateReasoningV2 } = require("../data/procedural_engine"));
+  ({
+    detectSubject,
+    detectLanguageStyle,
+    solveDoubtFromBank,
+    generateStudyNotes
+  } = require("../data/notes_and_doubt"));
+} catch (err) {
+  INIT_ERROR = err && err.message ? String(err.message) : String(err);
+  console.error("[Abhyas Vercel API] Module init error:", err);
+}
 
 // ==================== IN-MEMORY READ-ONLY VVI BANK ====================
 function questionHash(qEn) {
@@ -314,11 +330,17 @@ function readJsonBody(req) {
 
 function sendJSON(res, status, data, extraHeaders = {}) {
   const body = JSON.stringify(data);
-  res.writeHead(status, {
+  res.statusCode = status;
+  const allHeaders = {
     ...SECURITY_HEADERS,
     "Content-Type": "application/json; charset=utf-8",
     ...extraHeaders
-  });
+  };
+  if (typeof res.setHeader === "function") {
+    for (const [k, v] of Object.entries(allHeaders)) res.setHeader(k, v);
+  } else if (typeof res.writeHead === "function") {
+    res.writeHead(status, allHeaders);
+  }
   res.end(body);
 }
 
@@ -334,6 +356,9 @@ function isSameOrigin(req) {
 
 module.exports = async function handler(req, res) {
   try {
+    if (INIT_ERROR) {
+      return sendJSON(res, 500, { error: "API init failed: " + INIT_ERROR });
+    }
     const url = new URL(req.url || "/", `https://${req.headers.host || "localhost"}`);
     const pathname = url.pathname;
     const method = req.method || "GET";
