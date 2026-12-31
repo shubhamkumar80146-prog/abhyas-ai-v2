@@ -231,9 +231,10 @@
         lsSet(CS.HISTORY, rows.slice(0, 100));
         lsDel(CS.SESSION);
       }
-      // Save solved doubt locally on Vercel
+      // Save solved doubt locally on Vercel (deduplicated)
       if (state.clientStorage && path === "/api/doubt" && data?.answer) {
-        const doubts = lsGet(CS.DOUBTS, []);
+        const qNorm = String(data.query || "").trim().toLowerCase();
+        const doubts = lsGet(CS.DOUBTS, []).filter((d) => String(d.query || "").trim().toLowerCase() !== qNorm);
         doubts.unshift({
           id: data.id || Date.now(), query: data.query, detectedSubject: data.detectedSubject,
           answer: data.answer, explanation: data.explanation, tip: data.tip || "", source: data.source,
@@ -249,19 +250,26 @@
   }
 
   // ==================== TOAST & MODAL ====================
+  let toastTid = null;
   function toast(message, isError = false) {
     const wrap = $("toastWrap");
     if (!wrap) return;
+    if (toastTid) {
+      window.clearTimeout(toastTid);
+      toastTid = null;
+    }
+    wrap.innerHTML = "";
     const el = document.createElement("div");
     el.className = "toast" + (isError ? " err" : "");
     el.textContent = message;
     wrap.appendChild(el);
-    window.setTimeout(() => {
+    toastTid = window.setTimeout(() => {
       el.style.opacity = "0";
       el.style.transform = "translateY(8px)";
       el.style.transition = "all 0.2s ease";
       window.setTimeout(() => el.remove(), 220);
-    }, 2400);
+      toastTid = null;
+    }, 2200);
   }
 
   function openModal({ title, message, confirmLabel = "Confirm", onConfirm, danger = false, stats = null }) {
@@ -894,16 +902,17 @@
     const speedEl = $("resSpeed");
     if (speedEl) speedEl.textContent = `${avgSec}s/Q`;
 
-    // Animate SVG accuracy ring
+    // Set SVG accuracy ring reliably across mobile browsers
     const ring = $("accRingCircle");
-    ring.style.stroke = record.accuracy >= 70 ? "var(--ok)" : record.accuracy >= 40 ? "var(--gold)" : "var(--bad)";
+    const pct = Math.max(0, Math.min(100, Number(record.accuracy) || 0));
+    const targetOffset = RING_CIRCUMFERENCE * (1 - pct / 100);
+    ring.style.strokeDasharray = String(RING_CIRCUMFERENCE);
+    ring.style.stroke = pct >= 70 ? "var(--ok)" : pct >= 40 ? "var(--gold)" : "var(--bad)";
+    ring.style.transition = "none";
     ring.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
-    window.requestAnimationFrame(() => {
-      window.setTimeout(() => {
-        const offset = RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, record.accuracy)) / 100);
-        ring.style.strokeDashoffset = String(offset);
-      }, 60);
-    });
+    void ring.getBoundingClientRect();
+    ring.style.transition = "stroke-dashoffset 0.55s ease, stroke 0.25s ease";
+    ring.style.strokeDashoffset = String(targetOffset);
 
     // Subject breakdown + Weak Area Coach
     const subjEntries = Object.entries(record.subjectStats || {});
@@ -1208,19 +1217,21 @@
       data.attempts.forEach((h) => {
         const item = document.createElement("div");
         item.className = "hist-item";
-        item.tabIndex = 0;
-        item.setAttribute("role", "button");
-        item.setAttribute("aria-label", `Review ${h.exam} ${h.subject} test from ${h.date}`);
 
-        const left = document.createElement("div");
+        const main = document.createElement("div");
+        main.className = "hist-main";
+        main.tabIndex = 0;
+        main.setAttribute("role", "button");
+        main.setAttribute("aria-label", `Review ${h.exam} ${h.subject} test from ${h.date}`);
+
         const t = document.createElement("div");
         t.className = "hist-title";
         t.textContent = `${h.exam} – ${h.subject}`;
         const s = document.createElement("div");
         s.className = "hist-sub";
         s.textContent = `${h.date} • ${h.language} • ${h.difficulty} • ${formatTime(h.timeTakenSec)}`;
-        left.appendChild(t);
-        left.appendChild(s);
+        main.appendChild(t);
+        main.appendChild(s);
 
         const right = document.createElement("div");
         right.className = "hist-right";
@@ -1265,7 +1276,7 @@
         right.appendChild(scoreBox);
         right.appendChild(delBtn);
 
-        item.appendChild(left);
+        item.appendChild(main);
         item.appendChild(right);
 
         const openPastReview = async () => {
@@ -1285,8 +1296,8 @@
             toast("Could not load review: " + err.message, true);
           }
         };
-        item.addEventListener("click", openPastReview);
-        item.addEventListener("keydown", (e) => {
+        main.addEventListener("click", openPastReview);
+        main.addEventListener("keydown", (e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             openPastReview();
