@@ -3,7 +3,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "includeFiles": "data/{seed_questions,extra_vvi_questions,procedural_engine,subject_notes,notes_and_doubt}.js",
+      "includeFiles": "data/*.js",
       "maxDuration": 30
     }
   },

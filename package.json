@@ -1,13 +1,12 @@
 {
   "name": "abhyas-ai-test-series",
-  "version": "2.0.0",
-  "description": "Abhyas AI – Real Mock Test Series with zero-dependency Node.js + SQLite backend. Made by Shubham.",
-  "main": "server.js",
+  "version": "2.1.0",
+  "description": "Abhyas AI – Zero-Repeat VVI Mock Test Series, Study Notes & Auto-Detect Doubt Solver. Made by Shubham.",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "start": "node local-server.js",
+    "dev": "node --watch local-server.js"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=20.0.0"
   }
 }
