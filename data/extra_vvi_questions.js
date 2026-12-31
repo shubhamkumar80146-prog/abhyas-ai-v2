@@ -692,6 +692,353 @@ const EXTRA_VVI_QUESTIONS = [
       explanation: "1954 में स्थापित 'भारत रत्न' भारत का सर्वोच्च नागरिक सम्मान है। परमवीर चक्र सर्वोच्च सैन्य वीरता पुरस्कार है।"
     },
     answer: 1
+  },
+
+  // ==================== BALANCED VVI ADDITIONS (≥10Q PER SUBJECT) ====================
+  // --- Economy (+2 -> 10 total) ---
+  {
+    subject: "Economy",
+    difficulty: "Easy",
+    examTags: "UPSC CSE,BPSC,SSC CGL,IBPS PO,SBI Clerk,RRB NTPC",
+    en: {
+      question: "Where is the headquarters of NABARD (National Bank for Agriculture and Rural Development) located?",
+      options: ["New Delhi", "Mumbai", "Hyderabad", "Pune"],
+      explanation: "NABARD was established on 12 July 1982 on the recommendation of the B. Sivaraman Committee, with its headquarters in Mumbai."
+    },
+    hi: {
+      question: "नाबार्ड (NABARD) का मुख्यालय कहाँ स्थित है?",
+      options: ["नई दिल्ली", "मुंबई", "हैदराबाद", "पुणे"],
+      explanation: "नाबार्ड की स्थापना 12 जुलाई 1982 को बी. शिवरामन समिति की सिफारिश पर हुई थी और इसका मुख्यालय मुंबई में है।"
+    },
+    answer: 1
+  },
+  {
+    subject: "Economy",
+    difficulty: "Medium",
+    examTags: "UPSC CSE,SSC CGL,IBPS PO,SBI PO,RBI Assistant",
+    en: {
+      question: "Which body regulates the securities (stock) market in India?",
+      options: ["RBI", "SEBI", "IRDAI", "TRAI"],
+      explanation: "SEBI (Securities and Exchange Board of India) regulates the capital/stock market in India. It received statutory powers in 1992."
+    },
+    hi: {
+      question: "भारत में शेयर (प्रतिभूति) बाजार का नियामक कौन है?",
+      options: ["RBI", "SEBI", "IRDAI", "TRAI"],
+      explanation: "सेबी (SEBI) भारत में पूंजी और शेयर बाजार को नियंत्रित करता है। इसे 1992 में वैधानिक दर्जा मिला था।"
+    },
+    answer: 1
+  },
+
+  // --- Current Affairs & Static GK (+2 -> 10 total) ---
+  {
+    subject: "Current Affairs & Static GK",
+    difficulty: "Easy",
+    examTags: "SSC GD,SSC CGL,RRB NTPC,UP Police,Bihar Police,CTET",
+    en: {
+      question: "When is World Environment Day celebrated every year?",
+      options: ["22 April", "5 June", "16 September", "11 July"],
+      explanation: "World Environment Day is celebrated on 5 June every year since 1973, led by UNEP."
+    },
+    hi: {
+      question: "विश्व पर्यावरण दिवस प्रतिवर्ष कब मनाया जाता है?",
+      options: ["22 अप्रैल", "5 जून", "16 सितंबर", "11 जुलाई"],
+      explanation: "विश्व पर्यावरण दिवस प्रतिवर्ष 5 जून को मनाया जाता है (22 अप्रैल = पृथ्वी दिवस, 16 सितंबर = ओजोन दिवस)।"
+    },
+    answer: 1
+  },
+  {
+    subject: "Current Affairs & Static GK",
+    difficulty: "Medium",
+    examTags: "UPSC CSE,BPSC,SSC CGL,RRB NTPC,IBPS PO",
+    en: {
+      question: "Where is the headquarters of the World Health Organization (WHO) located?",
+      options: ["Paris", "Geneva", "New York", "Rome"],
+      explanation: "WHO was established on 7 April 1948 and its headquarters is in Geneva, Switzerland."
+    },
+    hi: {
+      question: "विश्व स्वास्थ्य संगठन (WHO) का मुख्यालय कहाँ स्थित है?",
+      options: ["पेरिस", "जिनेवा", "न्यूयॉर्क", "रोम"],
+      explanation: "WHO की स्थापना 7 अप्रैल 1948 को हुई थी और इसका मुख्यालय जिनेवा (स्विट्जरलैंड) में है।"
+    },
+    answer: 1
+  },
+
+  // --- Computer Awareness (+5 -> 10 total) ---
+  {
+    subject: "Computer Awareness",
+    difficulty: "Easy",
+    examTags: "SSC CGL,SSC CHSL,IBPS Clerk,RRB NTPC,Delhi Police",
+    en: {
+      question: "What does 'URL' stand for in computer networking?",
+      options: ["Universal Resource Link", "Uniform Resource Locator", "Unified Register Location", "Uniform Reference Line"],
+      explanation: "URL stands for Uniform Resource Locator — the web address used to locate a resource on the Internet."
+    },
+    hi: {
+      question: "कंप्यूटर नेटवर्किंग में 'URL' का पूर्ण रूप क्या है?",
+      options: ["Universal Resource Link", "Uniform Resource Locator", "Unified Register Location", "Uniform Reference Line"],
+      explanation: "URL का पूर्ण रूप Uniform Resource Locator होता है, जो इंटरनेट पर किसी वेब पेज का पता दर्शाता है।"
+    },
+    answer: 1
+  },
+  {
+    subject: "Computer Awareness",
+    difficulty: "Easy",
+    examTags: "SSC CHSL,SSC CGL,IBPS Clerk,Delhi Police,UP Police",
+    en: {
+      question: "Which shortcut key is used to 'Paste' copied text in Windows?",
+      options: ["Ctrl + C", "Ctrl + X", "Ctrl + V", "Ctrl + Z"],
+      explanation: "Ctrl + V pastes copied/cut content. Ctrl + C copies, Ctrl + X cuts, and Ctrl + Z undoes the last action."
+    },
+    hi: {
+      question: "विंडोज़ में कॉपी किए गए टेक्स्ट को 'पेस्ट' करने की शॉर्टकट कुंजी कौन-सी है?",
+      options: ["Ctrl + C", "Ctrl + X", "Ctrl + V", "Ctrl + Z"],
+      explanation: "Ctrl + V से पेस्ट, Ctrl + C से कॉपी, Ctrl + X से कट और Ctrl + Z से Undo होता है।"
+    },
+    answer: 2
+  },
+  {
+    subject: "Computer Awareness",
+    difficulty: "Medium",
+    examTags: "SSC CGL,IBPS PO,SBI Clerk,RRB NTPC,Delhi Police",
+    en: {
+      question: "Which of the following is an example of system software?",
+      options: ["MS Word", "Operating System (Linux)", "Adobe Photoshop", "Google Chrome"],
+      explanation: "An Operating System (like Linux or Windows) is system software that manages hardware and runs application software."
+    },
+    hi: {
+      question: "निम्नलिखित में से कौन-सा 'सिस्टम सॉफ्टवेयर' का उदाहरण है?",
+      options: ["MS Word", "ऑपरेटिंग सिस्टम (Linux)", "Adobe Photoshop", "Google Chrome"],
+      explanation: "ऑपरेटिंग सिस्टम (जैसे Linux या Windows) सिस्टम सॉफ्टवेयर है, जबकि बाकी सभी एप्लिकेशन सॉफ्टवेयर हैं।"
+    },
+    answer: 1
+  },
+  {
+    subject: "Computer Awareness",
+    difficulty: "Medium",
+    examTags: "SSC CGL,IBPS PO,IBPS Clerk,SBI PO",
+    en: {
+      question: "How many bits are there in 1 Byte?",
+      options: ["4 bits", "8 bits", "16 bits", "32 bits"],
+      explanation: "1 Byte = 8 bits. 4 bits = 1 Nibble."
+    },
+    hi: {
+      question: "1 बाइट (Byte) में कितने बिट (bits) होते हैं?",
+      options: ["4 बिट", "8 बिट", "16 बिट", "32 बिट"],
+      explanation: "1 बाइट = 8 बिट होता है, और 4 बिट को 1 निबल (Nibble) कहा जाता है।"
+    },
+    answer: 1
+  },
+  {
+    subject: "Computer Awareness",
+    difficulty: "Hard",
+    examTags: "SSC CGL,IBPS PO,SBI PO,RRB NTPC",
+    en: {
+      question: "Which device connects two different networks and forwards data packets between them?",
+      options: ["Hub", "Repeater", "Router", "Switch"],
+      explanation: "A Router works at the Network Layer (Layer 3) of the OSI model and routes data packets between different networks."
+    },
+    hi: {
+      question: "कौन-सा नेटवर्क डिवाइस दो अलग-अलग नेटवर्क को जोड़कर डेटा पैकेट आगे भेजता है?",
+      options: ["हब (Hub)", "रिपीटर (Repeater)", "राउटर (Router)", "स्विच (Switch)"],
+      explanation: "राउटर (Router) OSI मॉडल की नेटवर्क लेयर (Layer 3) पर कार्य करता है और अलग-अलग नेटवर्क के बीच डेटा पैकेट भेजता है।"
+    },
+    answer: 2
+  },
+
+  // --- English Language (+6 -> 10 total) ---
+  {
+    subject: "English Language",
+    difficulty: "Easy",
+    examTags: "SSC CGL,SSC CHSL,SSC MTS,IBPS Clerk,NDA",
+    en: {
+      question: "Choose the correct antonym of the word 'ANCIENT'.",
+      options: ["Old", "Modern", "Historic", "Antique"],
+      explanation: "'Ancient' means very old; its exact antonym is 'Modern' (recent/current)."
+    },
+    hi: {
+      question: "'ANCIENT' (प्राचीन) शब्द का सही विलोम (Antonym) चुनें।",
+      options: ["Old", "Modern", "Historic", "Antique"],
+      explanation: "'Ancient' का अर्थ बहुत पुराना होता है, इसलिए इसका सही विलोम 'Modern' (आधुनिक) है।"
+    },
+    answer: 1
+  },
+  {
+    subject: "English Language",
+    difficulty: "Easy",
+    examTags: "SSC CGL,SSC CHSL,IBPS PO,SBI Clerk,CTET",
+    en: {
+      question: "Choose the correctly spelt word.",
+      options: ["Accomodation", "Accommodation", "Acommodation", "Acomodation"],
+      explanation: "The correct spelling is 'Accommodation' — double 'c' and double 'm'."
+    },
+    hi: {
+      question: "सही वर्तनी (Correctly spelt word) वाला शब्द चुनें।",
+      options: ["Accomodation", "Accommodation", "Acommodation", "Acomodation"],
+      explanation: "सही वर्तनी 'Accommodation' है — इसमें दो बार 'c' और दो बार 'm' आता है।"
+    },
+    answer: 1
+  },
+  {
+    subject: "English Language",
+    difficulty: "Medium",
+    examTags: "SSC CGL,SSC CHSL,SSC CPO,IBPS PO,UPSC CDS",
+    en: {
+      question: "What is the meaning of the idiom 'Once in a blue moon'?",
+      options: ["Very frequently", "Very rarely", "Every night", "Always on time"],
+      explanation: "'Once in a blue moon' means something that happens very rarely."
+    },
+    hi: {
+      question: "मुहावरे 'Once in a blue moon' का क्या अर्थ है?",
+      options: ["Very frequently", "Very rarely", "Every night", "Always on time"],
+      explanation: "'Once in a blue moon' का अर्थ है 'कभी-कभार' या बहुत दुर्लभ रूप से (Very rarely)।"
+    },
+    answer: 1
+  },
+  {
+    subject: "English Language",
+    difficulty: "Medium",
+    examTags: "SSC CGL,SSC CHSL,UPSC CDS,NDA,IBPS PO",
+    en: {
+      question: "One word substitution: 'A person who loves mankind'.",
+      options: ["Misanthrope", "Philanthropist", "Optimist", "Egoist"],
+      explanation: "A Philanthropist loves and helps mankind. A Misanthrope hates mankind."
+    },
+    hi: {
+      question: "One word substitution: 'A person who loves mankind' (मानव जाति से प्रेम करने वाला)।",
+      options: ["Misanthrope", "Philanthropist", "Optimist", "Egoist"],
+      explanation: "'Philanthropist' का अर्थ परोपकारी या मानव प्रेमी होता है, जबकि 'Misanthrope' मानव द्वेषी होता है।"
+    },
+    answer: 1
+  },
+  {
+    subject: "English Language",
+    difficulty: "Medium",
+    examTags: "SSC CGL,SSC CHSL,IBPS PO,SBI PO",
+    en: {
+      question: "Choose the correct synonym of 'CANDID'.",
+      options: ["Secretive", "Frank", "Lazy", "Cruel"],
+      explanation: "'Candid' means honest, straightforward, and frank."
+    },
+    hi: {
+      question: "'CANDID' शब्द का सही समानार्थी (Synonym) चुनें।",
+      options: ["Secretive", "Frank", "Lazy", "Cruel"],
+      explanation: "'Candid' का अर्थ स्पष्टवादी या ईमानदार होता है, इसलिए सही पर्यायवाची 'Frank' है।"
+    },
+    answer: 1
+  },
+  {
+    subject: "English Language",
+    difficulty: "Hard",
+    examTags: "SSC CGL,SSC CPO,UPSC CDS,IBPS PO",
+    en: {
+      question: "Fill in the blank: 'Neither the teacher nor the students ___ present today.'",
+      options: ["was", "is", "were", "has been"],
+      explanation: "With 'neither...nor', the verb agrees with the nearest subject ('students', plural), so 'were' is correct."
+    },
+    hi: {
+      question: "रिक्त स्थान भरें: 'Neither the teacher nor the students ___ present today.'",
+      options: ["was", "is", "were", "has been"],
+      explanation: "'Neither...nor' के नियम के अनुसार क्रिया निकटतम कर्ता ('students', बहुवचन) से मेल खाती है, इसलिए 'were' सही है।"
+    },
+    answer: 2
+  },
+
+  // --- Hindi Grammar (+6 -> 10 total) ---
+  {
+    subject: "Hindi Grammar",
+    difficulty: "Easy",
+    examTags: "SSC GD,UP Police,Bihar Police,UPTET,CTET",
+    en: {
+      question: "'नौ दो ग्यारह होना' मुहावरे का सही अर्थ क्या है?",
+      options: ["गिनती सीखना", "भाग जाना", "गुस्सा होना", "जीत जाना"],
+      explanation: "'नौ दो ग्यारह होना' एक प्रसिद्ध मुहावरा है जिसका अर्थ 'भाग जाना' होता है।"
+    },
+    hi: {
+      question: "'नौ दो ग्यारह होना' मुहावरे का सही अर्थ क्या है?",
+      options: ["गिनती सीखना", "भाग जाना", "गुस्सा होना", "जीत जाना"],
+      explanation: "'नौ दो ग्यारह होना' का सही अर्थ 'भाग जाना' (या चंपत हो जाना) होता है।"
+    },
+    answer: 1
+  },
+  {
+    subject: "Hindi Grammar",
+    difficulty: "Easy",
+    examTags: "SSC GD,UP Police,Bihar Police,UPTET,CTET",
+    en: {
+      question: "'सूर्य' शब्द का सही पर्यायवाची कौन-सा है?",
+      options: ["शशि", "भास्कर", "राकेश", "मयंक"],
+      explanation: "'सूर्य' के पर्यायवाची भास्कर, दिनकर, दिवाकर, रवि हैं। शशि, राकेश और मयंक 'चंद्रमा' के पर्यायवाची हैं।"
+    },
+    hi: {
+      question: "'सूर्य' शब्द का सही पर्यायवाची कौन-सा है?",
+      options: ["शशि", "भास्कर", "राकेश", "मयंक"],
+      explanation: "'भास्कर', 'दिनकर', 'रवि' सूर्य के पर्यायवाची हैं, जबकि शशि, राकेश और मयंक चंद्रमा के पर्यायवाची हैं।"
+    },
+    answer: 1
+  },
+  {
+    subject: "Hindi Grammar",
+    difficulty: "Medium",
+    examTags: "SSC GD,UP Police,Bihar Police,UPTET,CTET",
+    en: {
+      question: "'स्वागत' शब्द का सही संधि-विच्छेद क्या है?",
+      options: ["स्वा + गत", "सु + आगत", "स्व + आगत", "स + आगत"],
+      explanation: "'स्वागत' में यण स्वर संधि है: सु + आगत = स्वागत (उ + आ = वा)।"
+    },
+    hi: {
+      question: "'स्वागत' शब्द का सही संधि-विच्छेद क्या है?",
+      options: ["स्वा + गत", "सु + आगत", "स्व + आगत", "स + आगत"],
+      explanation: "'स्वागत' शब्द में यण स्वर संधि है। नियम: उ + आ = व + आ, अतः सु + आगत = स्वागत।"
+    },
+    answer: 1
+  },
+  {
+    subject: "Hindi Grammar",
+    difficulty: "Medium",
+    examTags: "SSC GD,UP Police,Bihar Police,UPTET,CTET",
+    en: {
+      question: "'माता-पिता' शब्द में कौन-सा समास है?",
+      options: ["द्विगु समास", "द्वंद्व समास", "बहुव्रीहि समास", "तत्पुरुष समास"],
+      explanation: "जिस समास में दोनों पद प्रधान हों और विग्रह में 'और' आए, वहाँ द्वंद्व समास होता है (माता और पिता)।"
+    },
+    hi: {
+      question: "'माता-पिता' शब्द में कौन-सा समास है?",
+      options: ["द्विगु समास", "द्वंद्व समास", "बहुव्रीहि समास", "तत्पुरुष समास"],
+      explanation: "जहाँ दोनों पद प्रधान हों और बीच में योजक चिह्न (-) आए, वहाँ द्वंद्व समास होता है ('माता और पिता')।"
+    },
+    answer: 1
+  },
+  {
+    subject: "Hindi Grammar",
+    difficulty: "Medium",
+    examTags: "SSC GD,UP Police,Bihar Police,UPTET,CTET",
+    en: {
+      question: "'अमृत' शब्द का सही विलोम शब्द क्या है?",
+      options: ["जल", "विष", "सुधा", "अमीय"],
+      explanation: "'अमृत' का विलोम 'विष' है। सुधा और अमीय 'अमृत' के पर्यायवाची हैं।"
+    },
+    hi: {
+      question: "'अमृत' शब्द का सही विलोम शब्द क्या है?",
+      options: ["जल", "विष", "सुधा", "अमीय"],
+      explanation: "'अमृत' का शुद्ध विलोम 'विष' होता है। सुधा और अमीय इसके पर्यायवाची हैं।"
+    },
+    answer: 1
+  },
+  {
+    subject: "Hindi Grammar",
+    difficulty: "Hard",
+    examTags: "SSC GD,UP Police,Bihar Police,UPTET,CTET",
+    en: {
+      question: "'दशानन' शब्द में मुख्यतः कौन-सा समास माना जाता है?",
+      options: ["तत्पुरुष समास", "बहुव्रीहि समास", "अव्ययीभाव समास", "द्वंद्व समास"],
+      explanation: "'दशानन' (दस हैं आनन जिसके अर्थात् रावण) अन्य पद प्रधान होने के कारण बहुव्रीहि समास है।"
+    },
+    hi: {
+      question: "'दशानन' शब्द में मुख्यतः कौन-सा समास माना जाता है?",
+      options: ["तत्पुरुष समास", "बहुव्रीहि समास", "अव्ययीभाव समास", "द्वंद्व समास"],
+      explanation: "'दशानन' का विशेष अर्थ 'रावण' होता है, अतः अन्य पद प्रधान होने से यह बहुव्रीहि समास है।"
+    },
+    answer: 1
   }
 ];
 

@@ -207,8 +207,8 @@
             <div class="field">
               <label for="selSubject">Subject (Strict Topic Filter)</label>
               <select id="selSubject">
-                <option value="Mixed Mock">Mixed Full Mock (All Subjects)</option>
-                <option value="General Knowledge">General Knowledge / Full GS</option>
+                <option value="Mixed Mock">Mixed Full Mock (Section-Wise • All Subjects)</option>
+                <option value="General Knowledge">General Knowledge / Full GS (Subject-Wise)</option>
                 <option value="Indian Polity">Indian Polity (Constitution)</option>
                 <option value="History">History (Ancient / Medieval / Modern)</option>
                 <option value="Geography">Geography (India &amp; World)</option>
@@ -298,6 +298,8 @@
               <div class="timer-pill" id="timerDisplay" aria-live="off">10:00</div>
             </div>
           </div>
+
+          <div id="examSectionTabs" class="section-tabs hidden" role="tablist" aria-label="Subject sections"></div>
 
           <div class="q-header-row">
             <span class="q-counter" id="examMetaText">Question 1 of 10</span>
@@ -519,7 +521,7 @@
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
               <button class="btn btn-primary" id="btnAskDoubt" type="button">Detect &amp; Solve Answer →</button>
-              <button class="btn btn-ghost btn-sm" id="btnClearDoubt" type="button">Clear</button>
+              <button class="btn btn-secondary btn-sm" id="btnClearDoubt" type="button">Clear</button>
             </div>
           </div>
 

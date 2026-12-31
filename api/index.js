@@ -206,6 +206,56 @@ function formatQuestionForLanguage(item, language) {
   };
 }
 
+const SUBJECT_ORDER = [
+  "Indian Polity",
+  "History",
+  "Geography",
+  "Economy",
+  "Current Affairs & Static GK",
+  "General Knowledge",
+  "General Science",
+  "Mathematics",
+  "Reasoning",
+  "Computer Awareness",
+  "English Language",
+  "Hindi Grammar"
+];
+
+const GS_SUBJECTS = [
+  "Indian Polity",
+  "History",
+  "Geography",
+  "Economy",
+  "Current Affairs & Static GK"
+];
+
+function subjectRank(s) {
+  const idx = SUBJECT_ORDER.indexOf(s);
+  return idx === -1 ? SUBJECT_ORDER.length : idx;
+}
+
+function sortSubjectWise(items) {
+  return items
+    .map((item, idx) => ({ item, idx, rank: subjectRank(item.subject || "General Knowledge") }))
+    .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
+    .map((x) => x.item);
+}
+
+function buildSections(items) {
+  const sections = [];
+  for (let i = 0; i < items.length; i++) {
+    const subj = items[i].subject || "General Knowledge";
+    const last = sections[sections.length - 1];
+    if (last && last.subject === subj) {
+      last.end = i;
+      last.count += 1;
+    } else {
+      sections.push({ subject: subj, start: i, end: i, count: 1 });
+    }
+  }
+  return sections;
+}
+
 function selectQuestions(params, excludeHashes = []) {
   const { exam, subject, difficulty, count } = params;
   const globalSeen = new Set(Array.isArray(excludeHashes) ? excludeHashes.slice(0, 1000) : []);
@@ -215,9 +265,7 @@ function selectQuestions(params, excludeHashes = []) {
 
   const isSubjectMatch = (r) => {
     if (subject === "Mixed Mock") return true;
-    if (subject === "General Knowledge") {
-      return ["General Knowledge", "Indian Polity", "History", "Geography", "Economy", "Current Affairs & Static GK"].includes(r.subject);
-    }
+    if (subject === "General Knowledge") return GS_SUBJECTS.includes(r.subject);
     return r.subject === subject;
   };
   const matchDiff = (r) => r.difficulty === difficulty;
@@ -227,43 +275,114 @@ function selectQuestions(params, excludeHashes = []) {
   const unseenCountBefore = subjectPool.filter((r) => !globalSeen.has(r.hash)).length;
 
   const addIfNew = (item) => {
-    if (picked.length >= count) return;
-    if (pickedHashes.has(item.hash)) return;
+    if (picked.length >= count) return false;
+    if (pickedHashes.has(item.hash)) return false;
     pickedHashes.add(item.hash);
     picked.push(item);
+    return true;
+  };
+
+  const getRankedPool = (subjName, includeSeen = false) => {
+    const base = BANK_ITEMS.filter((r) => r.subject === subjName && (includeSeen || !globalSeen.has(r.hash)));
+    const exact = shuffle(base.filter((r) => matchDiff(r) && matchExam(r)));
+    const diffOnly = shuffle(base.filter((r) => matchDiff(r) && !matchExam(r)));
+    const rest = shuffle(base.filter((r) => !matchDiff(r)));
+    return [...exact, ...diffOnly, ...rest];
+  };
+
+  const pickSectioned = (orderedSubjects, perSectionTarget) => {
+    const pools = {};
+    for (const s of orderedSubjects) pools[s] = getRankedPool(s, false);
+
+    // First pass: take contiguous blocks of unseen questions per subject
+    for (const s of orderedSubjects) {
+      let taken = 0;
+      for (const c of pools[s]) {
+        if (taken >= perSectionTarget || picked.length >= count) break;
+        if (addIfNew(c)) taken++;
+      }
+    }
+
+    // Second pass: fill remaining slots from unseen questions in the same allowed subjects
+    if (picked.length < count) {
+      for (const s of orderedSubjects) {
+        for (const c of pools[s]) {
+          if (picked.length >= count) break;
+          addIfNew(c);
+        }
+      }
+    }
   };
 
   if (subject === "Mixed Mock") {
-    const subjects = [
-      "Indian Polity", "History", "Geography", "Economy",
-      "General Knowledge", "Current Affairs & Static GK",
-      "General Science", "Mathematics", "Reasoning", "Computer Awareness"
-    ];
+    // Pick balanced, authentic exam sections instead of scattering 1Q from every subject
+    const allGs = shuffle(GS_SUBJECTS);
+    const extras = shuffle(["English Language", "Hindi Grammar", "Computer Awareness"]);
+    const sectionCount = count <= 6 ? Math.min(3, Math.max(2, Math.ceil(count / 2))) : 5;
+    const chosenSubjects = [];
+    if (sectionCount === 2) {
+      chosenSubjects.push(allGs[0], "Mathematics");
+    } else if (sectionCount === 3) {
+      chosenSubjects.push(allGs[0], "General Science", Math.random() < 0.5 ? "Mathematics" : "Reasoning");
+    } else {
+      chosenSubjects.push(allGs[0], "General Science", "Mathematics", "Reasoning", Math.random() < 0.65 ? allGs[1] : extras[0]);
+    }
+    const uniqueChosen = Array.from(new Set(chosenSubjects));
+    // Fill extra subjects only if needed
+    const remainingPool = shuffle(SUBJECT_ORDER.filter((s) => s !== "General Knowledge" && !uniqueChosen.includes(s)));
+    const orderedSections = [...uniqueChosen, ...remainingPool];
+    const perSec = Math.max(2, Math.floor(count / uniqueChosen.length));
+
+    // Allocate core sections in clean blocks (e.g., 10Q -> 5 sections × 2Q, 25Q -> 5 sections × 5Q)
+    const activeSections = orderedSections.slice(0, uniqueChosen.length);
     const pools = {};
-    for (const s of subjects) {
-      const exact = shuffle(BANK_ITEMS.filter((r) => !globalSeen.has(r.hash) && r.subject === s && matchDiff(r) && matchExam(r)));
-      const diffOnly = shuffle(BANK_ITEMS.filter((r) => !globalSeen.has(r.hash) && r.subject === s && matchDiff(r) && !matchExam(r)));
-      const rest = shuffle(BANK_ITEMS.filter((r) => !globalSeen.has(r.hash) && r.subject === s && !matchDiff(r)));
-      pools[s] = [...exact, ...diffOnly, ...rest];
-    }
-    let idx = 0;
-    while (picked.length < count && idx < 40) {
-      let addedAny = false;
-      for (const s of shuffle(subjects)) {
-        if (picked.length >= count) break;
-        const c = pools[s][idx];
-        if (c) { addIfNew(c); addedAny = true; }
+    for (const s of orderedSections) pools[s] = getRankedPool(s, false);
+
+    activeSections.forEach((s, idx) => {
+      const target = idx === activeSections.length - 1 ? Math.max(perSec, count - picked.length) : perSec;
+      let taken = 0;
+      for (const c of pools[s]) {
+        if (taken >= target || picked.length >= count) break;
+        if (addIfNew(c)) taken++;
       }
-      if (!addedAny) break;
-      idx++;
+      // Top up Math/Reasoning blocks dynamically if unseen bank runs short
+      if (taken < target && picked.length < count && (s === "Mathematics" || s === "Reasoning")) {
+        let safety = 0;
+        while (taken < target && picked.length < count && safety < 40) {
+          safety++;
+          const gen = s === "Mathematics" ? generateMathV2(difficulty) : generateReasoningV2(difficulty);
+          const h = questionHash(gen.en.question);
+          if (!globalSeen.has(h) && !pickedHashes.has(h)) {
+            addIfNew({ ...gen, hash: h });
+            taken++;
+          }
+        }
+      }
+    });
+
+    // Fallback: fill any shortfall from remaining allowed subjects
+    if (picked.length < count) {
+      for (const s of remainingPool) {
+        for (const c of pools[s]) {
+          if (picked.length >= count) break;
+          addIfNew(c);
+        }
+      }
     }
+  } else if (subject === "General Knowledge") {
+    // Full GS: group cleanly into Polity, History, Geography, Economy, Static GK blocks
+    const shuffledGs = shuffle(GS_SUBJECTS);
+    const perSec = Math.max(2, Math.ceil(count / Math.min(shuffledGs.length, Math.max(2, Math.ceil(count / 2)))));
+    pickSectioned(shuffledGs, perSec);
   } else {
+    // STRICT single-subject mode — 100% ONLY the chosen subject
     const u1 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && matchDiff(r) && matchExam(r)));
     const u2 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && matchDiff(r) && !matchExam(r)));
     const u3 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && !matchDiff(r)));
     [...u1, ...u2, ...u3].forEach(addIfNew);
   }
 
+  // Synthesize fresh UNSEEN procedural questions for Mathematics / Reasoning / Mixed Mock shortfall
   const textSeen = new Set([...globalSeen]);
   const pickedTextSeen = new Set(picked.map((p) => p.en.question.toLowerCase()));
   let safety = 0;
@@ -283,17 +402,24 @@ function selectQuestions(params, excludeHashes = []) {
     }
   }
 
+  // Only if a non-procedural subject's ENTIRE unseen bank is exhausted, cycle within THAT same subject
   if (picked.length < count && subjectPool.length > 0) {
     poolCycled = true;
     shuffle(subjectPool).forEach(addIfNew);
   }
 
+  // CRITICAL: NEVER scramble across subjects! Always keep questions grouped strictly subject-wise.
+  const orderedItems = sortSubjectWise(picked.slice(0, count));
+  const sections = buildSections(orderedItems);
+
   return {
-    items: shuffle(picked).slice(0, count),
+    items: orderedItems,
+    sections,
     meta: {
       totalInPool: subjectPool.length,
-      unseenRemaining: Math.max(0, unseenCountBefore - picked.filter((p) => p.source !== "Dynamic Engine").length),
-      poolCycled
+      unseenRemaining: Math.max(0, unseenCountBefore - orderedItems.filter((p) => p.source !== "Dynamic Engine").length),
+      poolCycled,
+      sectionCount: sections.length
     }
   };
 }
@@ -417,28 +543,39 @@ module.exports = async function handler(req, res) {
       let meta = { totalInPool: BANK_ITEMS.length, unseenRemaining: 0, poolCycled: false };
 
       if (getAIProvider()) {
-        const prompt = `You are an expert Indian competitive exam question setter. Generate exactly ${count} unique, factually accurate MCQs for "${exam}". Subject: "${subject}". Difficulty: "${difficulty}". Return ONLY JSON: {"questions":[{"subject":"${subject === "Mixed Mock" ? "Indian Polity" : subject}","difficulty":"${difficulty}","en":{"question":"...","options":["A","B","C","D"],"explanation":"..."},"hi":{"question":"...","options":["A","B","C","D"],"explanation":"..."},"answer":0}]}`;
+        const prompt = `You are an expert Indian competitive exam question setter. Generate exactly ${count} unique, factually accurate MCQs for "${exam}". Subject: "${subject}". Difficulty: "${difficulty}". ${subject !== "Mixed Mock" && subject !== "General Knowledge" ? `ALL questions MUST strictly belong to "${subject}" only.` : "Group questions cleanly by subject section."} Return ONLY JSON: {"questions":[{"subject":"${subject === "Mixed Mock" ? "Indian Polity" : subject}","difficulty":"${difficulty}","en":{"question":"...","options":["A","B","C","D"],"explanation":"..."},"hi":{"question":"...","options":["A","B","C","D"],"explanation":"..."},"answer":0}]}`;
         const raw = await callLLMText(prompt, true);
         const parsed = extractJSON(raw);
         const list = Array.isArray(parsed?.questions) ? parsed.questions : [];
         const valid = list.filter((q) => q && q.en && q.hi && Array.isArray(q.en.options) && q.en.options.length === 4 && Array.isArray(q.hi.options) && q.hi.options.length === 4 && Number.isInteger(Number(q.answer)) && Number(q.answer) >= 0 && Number(q.answer) <= 3);
         if (valid.length >= Math.min(3, count)) {
-          picked = valid.slice(0, count).map((q) => ({ ...q, hash: questionHash(q.en.question), answer: Number(q.answer) }));
+          picked = sortSubjectWise(
+            valid.slice(0, count).map((q) => ({
+              ...q,
+              subject: (subject !== "Mixed Mock" && subject !== "General Knowledge") ? subject : (q.subject || "General Knowledge"),
+              hash: questionHash(q.en.question),
+              answer: Number(q.answer)
+            }))
+          );
           source = "Live AI";
         }
       }
 
+      let sections = [];
       if (!picked) {
         const sel = selectQuestions({ exam, subject, difficulty, count }, excludeHashes);
         picked = sel.items;
+        sections = sel.sections;
         meta = sel.meta;
         source = picked.some((p) => p.source === "Dynamic Engine") ? "Smart VVI Bank + 1000+ Engine" : "Verified VVI Bank";
+      } else {
+        sections = buildSections(picked);
       }
 
       const formatted = picked.map((item) => formatQuestionForLanguage(item, language));
       return sendJSON(res, 200, {
         source, exam, subject, language, difficulty, negativeMarking,
-        count: formatted.length, meta, questions: formatted
+        count: formatted.length, sections, meta, questions: formatted
       });
     }
 

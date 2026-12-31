@@ -9,7 +9,7 @@
 const SEED_QUESTIONS = [
   // ==================== GENERAL KNOWLEDGE (Easy) ====================
   {
-    subject: "General Knowledge",
+    subject: "Indian Polity",
     difficulty: "Easy",
     examTags: "SSC GD,RRB Group D,State Police,SSC CHSL,RRB NTPC",
     en: {
@@ -25,7 +25,7 @@ const SEED_QUESTIONS = [
     answer: 0
   },
   {
-    subject: "General Knowledge",
+    subject: "Indian Polity",
     difficulty: "Easy",
     examTags: "SSC GD,RRB Group D,State Police",
     en: {
@@ -41,7 +41,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Geography",
     difficulty: "Easy",
     examTags: "SSC GD,RRB NTPC,RRB Group D,State Police",
     en: {
@@ -57,7 +57,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Current Affairs & Static GK",
     difficulty: "Easy",
     examTags: "SSC GD,RRB Group D,State Police",
     en: {
@@ -73,7 +73,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Current Affairs & Static GK",
     difficulty: "Easy",
     examTags: "SSC GD,SSC CHSL,RRB NTPC",
     en: {
@@ -89,7 +89,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Geography",
     difficulty: "Easy",
     examTags: "SSC GD,RRB Group D,State Police",
     en: {
@@ -105,7 +105,7 @@ const SEED_QUESTIONS = [
     answer: 2
   },
   {
-    subject: "General Knowledge",
+    subject: "Economy",
     difficulty: "Easy",
     examTags: "SSC GD,RRB NTPC,State Police",
     en: {
@@ -121,7 +121,7 @@ const SEED_QUESTIONS = [
     answer: 2
   },
   {
-    subject: "General Knowledge",
+    subject: "History",
     difficulty: "Easy",
     examTags: "SSC GD,RRB Group D,SSC CHSL",
     en: {
@@ -137,7 +137,7 @@ const SEED_QUESTIONS = [
     answer: 2
   },
   {
-    subject: "General Knowledge",
+    subject: "Geography",
     difficulty: "Easy",
     examTags: "SSC GD,RRB Group D,State Police",
     en: {
@@ -153,7 +153,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Geography",
     difficulty: "Easy",
     examTags: "SSC GD,RRB NTPC,State Police",
     en: {
@@ -171,7 +171,7 @@ const SEED_QUESTIONS = [
 
   // ==================== GENERAL KNOWLEDGE (Medium) ====================
   {
-    subject: "General Knowledge",
+    subject: "Indian Polity",
     difficulty: "Medium",
     examTags: "SSC CGL,SSC CHSL,RRB NTPC,State Police",
     en: {
@@ -187,7 +187,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "History",
     difficulty: "Medium",
     examTags: "SSC CGL,SSC CHSL,RRB NTPC",
     en: {
@@ -203,7 +203,7 @@ const SEED_QUESTIONS = [
     answer: 0
   },
   {
-    subject: "General Knowledge",
+    subject: "Indian Polity",
     difficulty: "Medium",
     examTags: "SSC CGL,RRB NTPC,SSC CHSL",
     en: {
@@ -219,7 +219,7 @@ const SEED_QUESTIONS = [
     answer: 2
   },
   {
-    subject: "General Knowledge",
+    subject: "Geography",
     difficulty: "Medium",
     examTags: "SSC CHSL,RRB NTPC,State Police",
     en: {
@@ -235,7 +235,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "History",
     difficulty: "Medium",
     examTags: "SSC CGL,SSC CHSL,RRB NTPC",
     en: {
@@ -251,7 +251,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Geography",
     difficulty: "Medium",
     examTags: "SSC CGL,RRB NTPC,SSC CHSL",
     en: {
@@ -267,7 +267,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Economy",
     difficulty: "Medium",
     examTags: "SSC CGL,SSC CHSL,RRB NTPC",
     en: {
@@ -283,7 +283,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Indian Polity",
     difficulty: "Medium",
     examTags: "SSC GD,SSC CHSL,RRB NTPC,State Police",
     en: {
@@ -299,7 +299,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Current Affairs & Static GK",
     difficulty: "Medium",
     examTags: "SSC CGL,SSC CHSL,RRB NTPC",
     en: {
@@ -315,7 +315,7 @@ const SEED_QUESTIONS = [
     answer: 2
   },
   {
-    subject: "General Knowledge",
+    subject: "Indian Polity",
     difficulty: "Medium",
     examTags: "SSC CGL,RRB NTPC,State Police",
     en: {
@@ -333,7 +333,7 @@ const SEED_QUESTIONS = [
 
   // ==================== GENERAL KNOWLEDGE (Hard) ====================
   {
-    subject: "General Knowledge",
+    subject: "Indian Polity",
     difficulty: "Hard",
     examTags: "SSC CGL,SSC CHSL,RRB NTPC",
     en: {
@@ -349,7 +349,7 @@ const SEED_QUESTIONS = [
     answer: 2
   },
   {
-    subject: "General Knowledge",
+    subject: "History",
     difficulty: "Hard",
     examTags: "SSC CGL,RRB NTPC",
     en: {
@@ -365,7 +365,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Indian Polity",
     difficulty: "Hard",
     examTags: "SSC CGL,RRB NTPC",
     en: {
@@ -381,7 +381,7 @@ const SEED_QUESTIONS = [
     answer: 2
   },
   {
-    subject: "General Knowledge",
+    subject: "History",
     difficulty: "Hard",
     examTags: "SSC CGL,RRB NTPC",
     en: {
@@ -397,7 +397,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Indian Polity",
     difficulty: "Hard",
     examTags: "SSC CGL,RRB NTPC",
     en: {
@@ -413,7 +413,7 @@ const SEED_QUESTIONS = [
     answer: 2
   },
   {
-    subject: "General Knowledge",
+    subject: "Economy",
     difficulty: "Hard",
     examTags: "SSC CGL,SSC CHSL,RRB NTPC",
     en: {
@@ -429,7 +429,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Geography",
     difficulty: "Hard",
     examTags: "SSC CGL,RRB NTPC",
     en: {
@@ -445,7 +445,7 @@ const SEED_QUESTIONS = [
     answer: 1
   },
   {
-    subject: "General Knowledge",
+    subject: "Economy",
     difficulty: "Hard",
     examTags: "SSC CGL,SSC CHSL",
     en: {

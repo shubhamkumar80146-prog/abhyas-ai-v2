@@ -387,10 +387,13 @@
       dot.className = "status-dot online";
       if (h.aiMode === "live_ai") {
         txt.textContent = "Live AI Ready";
-        $("bankInfoText").textContent = `Live AI (${h.aiProvider}) + ${state.questionCount} SQLite questions`;
+        $("bankInfoText").textContent = `Live AI (${h.aiProvider}) + ${state.questionCount} VVI questions`;
+      } else if (state.clientStorage) {
+        txt.textContent = `Live • ${state.questionCount}Q`;
+        $("bankInfoText").textContent = `Verified VVI Bank (${state.questionCount}Q • ≥10Q/Subject) + 1000+ Engine`;
       } else {
         txt.textContent = `Backend Live • ${state.questionCount}Q`;
-        $("bankInfoText").textContent = `SQLite Bank (${state.questionCount}+ Q) + Dynamic Math/Reasoning Engine`;
+        $("bankInfoText").textContent = `SQLite Bank (${state.questionCount}+ Q • ≥10Q/Subject) + Dynamic Engine`;
       }
     } catch {
       state.backendOnline = false;
@@ -518,19 +521,87 @@
     }, 1000);
   }
 
-  // ==================== ACTIVE EXAM RENDERING (ZERO-FLICKER) ====================
+  // ==================== ACTIVE EXAM RENDERING (ZERO-FLICKER + SECTION-WISE) ====================
+  function buildExamSections(questions) {
+    const sections = [];
+    if (!Array.isArray(questions)) return sections;
+    for (let i = 0; i < questions.length; i++) {
+      const subj = questions[i]?.subject || "General Knowledge";
+      const last = sections[sections.length - 1];
+      if (last && last.subject === subj) {
+        last.end = i;
+        last.count += 1;
+      } else {
+        sections.push({ subject: subj, start: i, end: i, count: 1 });
+      }
+    }
+    return sections;
+  }
+
+  function renderSectionTabs() {
+    const ex = state.exam;
+    const bar = $("examSectionTabs");
+    if (!bar || !ex) return;
+    const sections = buildExamSections(ex.questions);
+    ex._sections = sections;
+    if (sections.length <= 1) {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+      return;
+    }
+    bar.innerHTML = "";
+    sections.forEach((sec, sIdx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.role = "tab";
+      btn.className = "sec-tab";
+      btn.dataset.start = String(sec.start);
+      btn.dataset.end = String(sec.end);
+      btn.dataset.sidx = String(sIdx);
+
+      const label = document.createElement("span");
+      label.textContent = sec.subject;
+
+      const cnt = document.createElement("span");
+      cnt.className = "sec-cnt";
+      cnt.textContent = `0/${sec.count}`;
+
+      btn.appendChild(label);
+      btn.appendChild(cnt);
+      btn.addEventListener("click", () => {
+        if (!state.exam) return;
+        state.exam.currentIndex = sec.start;
+        renderQuestion();
+      });
+      bar.appendChild(btn);
+    });
+    bar.classList.remove("hidden");
+  }
+
   function buildPalette() {
     const ex = state.exam;
     if (!ex) return;
+    renderSectionTabs();
     const pal = $("questionPalette");
     pal.innerHTML = "";
-    ex.questions.forEach((_, i) => {
+    let prevSubj = null;
+    ex.questions.forEach((q, i) => {
+      const subj = q.subject || ex.subject;
+      if (prevSubj !== null && subj !== prevSubj) {
+        const sep = document.createElement("span");
+        sep.className = "pal-sep";
+        sep.setAttribute("aria-hidden", "true");
+        pal.appendChild(sep);
+      }
+      prevSubj = subj;
+
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "pal-dot";
       btn.dataset.idx = String(i);
       btn.textContent = String(i + 1);
-      btn.setAttribute("aria-label", `Go to question ${i + 1}`);
+      btn.title = `Q${i + 1} • ${subj}`;
+      btn.setAttribute("aria-label", `Go to question ${i + 1}, ${subj}`);
       btn.addEventListener("click", () => {
         if (!state.exam) return;
         state.exam.currentIndex = i;
@@ -559,6 +630,27 @@
     $("cntAns").textContent = String(ansCount);
     $("cntMark").textContent = String(markCount);
     $("cntLeft").textContent = String(ex.questions.length - ansCount);
+
+    const bar = $("examSectionTabs");
+    if (bar && !bar.classList.contains("hidden") && Array.isArray(ex._sections)) {
+      bar.querySelectorAll(".sec-tab").forEach((tab, sIdx) => {
+        const sec = ex._sections[sIdx];
+        if (!sec) return;
+        let secAns = 0;
+        for (let k = sec.start; k <= sec.end; k++) {
+          if (ex.answers[k] !== null && ex.answers[k] !== undefined) secAns++;
+        }
+        const isActive = ex.currentIndex >= sec.start && ex.currentIndex <= sec.end;
+        tab.classList.toggle("active", isActive);
+        tab.classList.toggle("done", secAns === sec.count);
+        tab.setAttribute("aria-selected", isActive ? "true" : "false");
+        const cntEl = tab.querySelector(".sec-cnt");
+        if (cntEl) cntEl.textContent = `${secAns}/${sec.count}`;
+        if (isActive) {
+          try { tab.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); } catch {}
+        }
+      });
+    }
 
     const pct = ex.questions.length > 0 ? Math.round((ansCount / ex.questions.length) * 100) : 0;
     $("examProgressFill").style.width = `${pct}%`;
@@ -600,8 +692,14 @@
     const q = ex.questions[idx];
     const localized = resolveText(q, ex.language);
 
+    const sections = ex._sections || buildExamSections(ex.questions);
+    const activeSec = sections.find((s) => idx >= s.start && idx <= s.end);
+    const subjLabel = activeSec && sections.length > 1
+      ? `${activeSec.subject} • Q${idx - activeSec.start + 1}/${activeSec.count}`
+      : (q.subject || ex.subject);
+
     $("examSourceTag").textContent = `${ex.source} • ${ex.exam}`;
-    $("questionSubjectTag").textContent = q.subject || ex.subject;
+    $("questionSubjectTag").textContent = subjLabel;
     $("examMetaText").textContent = `Question ${idx + 1} of ${ex.questions.length}`;
     $("examMarksTag").textContent = ex.negativeMarking > 0 ? `+1 / −${ex.negativeMarking}` : "+1 / 0";
     $("questionText").textContent = localized.question;
@@ -982,6 +1080,10 @@
 
     const container = $("reviewContainer");
     container.innerHTML = "";
+    const reviewSections = buildExamSections(questions);
+    const showSecHeads = reviewSections.length > 1;
+    let lastRevSubj = null;
+    let secNum = 0;
     let shown = 0;
 
     questions.forEach((q, i) => {
@@ -996,6 +1098,22 @@
       if (state.reviewFilter === "skip" && !isSkip) return;
       if (state.reviewFilter === "marked" && !isMark) return;
       shown++;
+
+      const curSubj = q.subject || "General Knowledge";
+      if (showSecHeads && curSubj !== lastRevSubj) {
+        lastRevSubj = curSubj;
+        secNum++;
+        const secMeta = reviewSections.find((s) => i >= s.start && i <= s.end);
+        const head = document.createElement("div");
+        head.className = "rev-section-head";
+        const leftSpan = document.createElement("span");
+        leftSpan.textContent = `Section ${secNum} • ${curSubj}`;
+        const rightSpan = document.createElement("span");
+        rightSpan.textContent = secMeta && state.reviewFilter === "all" ? `${secMeta.count} Q` : "";
+        head.appendChild(leftSpan);
+        head.appendChild(rightSpan);
+        container.appendChild(head);
+      }
 
       const localized = resolveText(q, reviewLang || "Bilingual");
       const card = document.createElement("article");

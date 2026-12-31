@@ -1798,3 +1798,88 @@ button, select, input, textarea, a {
     display: none;
   }
 }
+
+/* ==================== SUBJECT SECTION TABS (SECTION-WISE EXAMS) ==================== */
+.section-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px dashed var(--border);
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+.sec-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-soft);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.sec-tab .sec-cnt {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.85;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.sec-tab.active {
+  background: var(--brand);
+  color: #FFFDF8;
+  border-color: var(--brand);
+}
+.sec-tab.active .sec-cnt {
+  background: rgba(255, 253, 248, 0.2);
+  color: #FFFDF8;
+  opacity: 1;
+}
+.sec-tab.done:not(.active) {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.pal-sep {
+  width: 2px;
+  height: 22px;
+  align-self: center;
+  background: var(--border-strong);
+  border-radius: 2px;
+  margin: 0 2px;
+  opacity: 0.7;
+}
+.rev-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--brand);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--brand);
+  border-radius: 8px;
+  padding: 7px 12px;
+  margin: 14px 0 10px;
+}
+.rev-section-head:first-child {
+  margin-top: 2px;
+}
+body.dark .rev-section-head {
+  color: var(--gold-bright);
+  border-left-color: var(--gold-bright);
+}
+

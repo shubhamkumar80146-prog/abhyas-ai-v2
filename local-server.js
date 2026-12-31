@@ -162,13 +162,18 @@ const markSeenStmt = db.prepare(`
   VALUES (?, ?, ?)
 `);
 
+const updateQuestionSubjectStmt = db.prepare(`
+  UPDATE questions SET subject = ?, difficulty = ?, exam_tags = ? WHERE hash = ? AND subject != ?
+`);
+
 function seedDatabase() {
   const now = Date.now();
   let inserted = 0;
   const allSeeds = [...SEED_QUESTIONS, ...EXTRA_VVI_QUESTIONS];
   for (const q of allSeeds) {
+    const h = questionHash(q.en.question);
     const info = insertQuestionStmt.run(
-      questionHash(q.en.question),
+      h,
       q.subject,
       q.difficulty || "Medium",
       q.examTags || "",
@@ -183,6 +188,7 @@ function seedDatabase() {
       now
     );
     if (info.changes > 0) inserted++;
+    else updateQuestionSubjectStmt.run(q.subject, q.difficulty || "Medium", q.examTags || "", h, q.subject);
   }
   return inserted;
 }
@@ -471,6 +477,56 @@ async function callLLMText(prompt, expectJson = false) {
   }
 }
 
+const SUBJECT_ORDER = [
+  "Indian Polity",
+  "History",
+  "Geography",
+  "Economy",
+  "Current Affairs & Static GK",
+  "General Knowledge",
+  "General Science",
+  "Mathematics",
+  "Reasoning",
+  "Computer Awareness",
+  "English Language",
+  "Hindi Grammar"
+];
+
+const GS_SUBJECTS = [
+  "Indian Polity",
+  "History",
+  "Geography",
+  "Economy",
+  "Current Affairs & Static GK"
+];
+
+function subjectRank(s) {
+  const idx = SUBJECT_ORDER.indexOf(s);
+  return idx === -1 ? SUBJECT_ORDER.length : idx;
+}
+
+function sortSubjectWise(items) {
+  return items
+    .map((item, idx) => ({ item, idx, rank: subjectRank(item.subject || "General Knowledge") }))
+    .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
+    .map((x) => x.item);
+}
+
+function buildSections(items) {
+  const sections = [];
+  for (let i = 0; i < items.length; i++) {
+    const subj = items[i].subject || "General Knowledge";
+    const last = sections[sections.length - 1];
+    if (last && last.subject === subj) {
+      last.end = i;
+      last.count += 1;
+    } else {
+      sections.push({ subject: subj, start: i, end: i, count: 1 });
+    }
+  }
+  return sections;
+}
+
 function selectQuestionsFromBank(params) {
   const { exam, subject, difficulty, count } = params;
   const allRows = db.prepare("SELECT * FROM questions").all();
@@ -483,9 +539,7 @@ function selectQuestionsFromBank(params) {
 
   const isSubjectMatch = (r) => {
     if (subject === "Mixed Mock") return true;
-    if (subject === "General Knowledge") {
-      return ["General Knowledge", "Indian Polity", "History", "Geography", "Economy", "Current Affairs & Static GK"].includes(r.subject);
-    }
+    if (subject === "General Knowledge") return GS_SUBJECTS.includes(r.subject);
     return r.subject === subject;
   };
   const matchDiff = (r) => r.difficulty === difficulty;
@@ -495,39 +549,96 @@ function selectQuestionsFromBank(params) {
   const unseenCountBefore = subjectPool.filter((r) => !globalSeen.has(r.hash)).length;
 
   const addIfNew = (row) => {
-    if (picked.length >= count) return;
-    if (pickedHashes.has(row.hash)) return;
-    pickedHashes.add(row.hash);
-    picked.push(dbRowToItem(row));
+    if (picked.length >= count) return false;
+    const h = row.hash || questionHash(row.en?.question || row.q_en);
+    if (pickedHashes.has(h)) return false;
+    pickedHashes.add(h);
+    picked.push(row.en ? row : dbRowToItem(row));
+    return true;
+  };
+
+  const getRankedPool = (subjName) => {
+    const base = allRows.filter((r) => r.subject === subjName && !globalSeen.has(r.hash));
+    const exact = shuffle(base.filter((r) => matchDiff(r) && matchExam(r)));
+    const diffOnly = shuffle(base.filter((r) => matchDiff(r) && !matchExam(r)));
+    const rest = shuffle(base.filter((r) => !matchDiff(r)));
+    return [...exact, ...diffOnly, ...rest];
+  };
+
+  const pickSectioned = (orderedSubjects, perSectionTarget) => {
+    const pools = {};
+    for (const s of orderedSubjects) pools[s] = getRankedPool(s);
+    for (const s of orderedSubjects) {
+      let taken = 0;
+      for (const c of pools[s]) {
+        if (taken >= perSectionTarget || picked.length >= count) break;
+        if (addIfNew(c)) taken++;
+      }
+    }
+    if (picked.length < count) {
+      for (const s of orderedSubjects) {
+        for (const c of pools[s]) {
+          if (picked.length >= count) break;
+          addIfNew(c);
+        }
+      }
+    }
   };
 
   if (subject === "Mixed Mock") {
-    const subjects = [
-      "Indian Polity", "History", "Geography", "Economy",
-      "General Knowledge", "Current Affairs & Static GK",
-      "General Science", "Mathematics", "Reasoning", "Computer Awareness"
-    ];
-    // Strictly prefer UNSEEN questions across all subjects first
-    const unseenPools = {};
-    for (const s of subjects) {
-      const exact = shuffle(allRows.filter((r) => !globalSeen.has(r.hash) && r.subject === s && matchDiff(r) && matchExam(r)));
-      const diffOnly = shuffle(allRows.filter((r) => !globalSeen.has(r.hash) && r.subject === s && matchDiff(r) && !matchExam(r)));
-      const rest = shuffle(allRows.filter((r) => !globalSeen.has(r.hash) && r.subject === s && !matchDiff(r)));
-      unseenPools[s] = [...exact, ...diffOnly, ...rest];
+    const allGs = shuffle(GS_SUBJECTS);
+    const extras = shuffle(["English Language", "Hindi Grammar", "Computer Awareness"]);
+    const sectionCount = count <= 6 ? Math.min(3, Math.max(2, Math.ceil(count / 2))) : 5;
+    const chosenSubjects = [];
+    if (sectionCount === 2) {
+      chosenSubjects.push(allGs[0], "Mathematics");
+    } else if (sectionCount === 3) {
+      chosenSubjects.push(allGs[0], "General Science", Math.random() < 0.5 ? "Mathematics" : "Reasoning");
+    } else {
+      chosenSubjects.push(allGs[0], "General Science", "Mathematics", "Reasoning", Math.random() < 0.65 ? allGs[1] : extras[0]);
     }
-    let idx = 0;
-    while (picked.length < count && idx < 40) {
-      let addedAny = false;
-      for (const s of shuffle(subjects)) {
-        if (picked.length >= count) break;
-        const c = unseenPools[s][idx];
-        if (c) { addIfNew(c); addedAny = true; }
+    const uniqueChosen = Array.from(new Set(chosenSubjects));
+    const remainingPool = shuffle(SUBJECT_ORDER.filter((s) => s !== "General Knowledge" && !uniqueChosen.includes(s)));
+    const orderedSections = [...uniqueChosen, ...remainingPool];
+    const perSec = Math.max(2, Math.floor(count / uniqueChosen.length));
+    const pools = {};
+    for (const s of orderedSections) pools[s] = getRankedPool(s);
+
+    uniqueChosen.forEach((s, idx) => {
+      const target = idx === uniqueChosen.length - 1 ? Math.max(perSec, count - picked.length) : perSec;
+      let taken = 0;
+      for (const c of pools[s]) {
+        if (taken >= target || picked.length >= count) break;
+        if (addIfNew(c)) taken++;
       }
-      if (!addedAny) break;
-      idx++;
+      if (taken < target && picked.length < count && (s === "Mathematics" || s === "Reasoning")) {
+        let safety = 0;
+        while (taken < target && picked.length < count && safety < 40) {
+          safety++;
+          const gen = s === "Mathematics" ? generateMathV2(difficulty) : generateReasoningV2(difficulty);
+          const h = questionHash(gen.en.question);
+          if (!globalSeen.has(h) && !pickedHashes.has(h)) {
+            addIfNew({ ...gen, hash: h });
+            taken++;
+          }
+        }
+      }
+    });
+
+    if (picked.length < count) {
+      for (const s of remainingPool) {
+        for (const c of pools[s]) {
+          if (picked.length >= count) break;
+          addIfNew(c);
+        }
+      }
     }
+  } else if (subject === "General Knowledge") {
+    const shuffledGs = shuffle(GS_SUBJECTS);
+    const perSec = Math.max(2, Math.ceil(count / Math.min(shuffledGs.length, Math.max(2, Math.ceil(count / 2)))));
+    pickSectioned(shuffledGs, perSec);
   } else {
-    // STRICT subject match — UNSEEN first, ranked by exact diff + exam tag
+    // STRICT single-subject match — UNSEEN first, ranked by exact diff + exam tag
     const u1 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && matchDiff(r) && matchExam(r)));
     const u2 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && matchDiff(r) && !matchExam(r)));
     const u3 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && !matchDiff(r)));
@@ -541,15 +652,10 @@ function selectQuestionsFromBank(params) {
   while (picked.length < count && safety < 120) {
     safety++;
     let gen = null;
-    if (subject === "Mathematics") {
-      gen = generateMathV2(difficulty);
-    } else if (subject === "Reasoning") {
-      gen = generateReasoningV2(difficulty);
-    } else if (subject === "Mixed Mock") {
-      gen = Math.random() < 0.5 ? generateMathV2(difficulty) : generateReasoningV2(difficulty);
-    } else {
-      break;
-    }
+    if (subject === "Mathematics") gen = generateMathV2(difficulty);
+    else if (subject === "Reasoning") gen = generateReasoningV2(difficulty);
+    else if (subject === "Mixed Mock") gen = Math.random() < 0.5 ? generateMathV2(difficulty) : generateReasoningV2(difficulty);
+    else break;
     const h = questionHash(gen.en.question);
     const low = gen.en.question.toLowerCase();
     if (!textSeen.has(h) && !pickedTextSeen.has(low)) {
@@ -571,19 +677,25 @@ function selectQuestionsFromBank(params) {
     ordered.forEach(addIfNew);
   }
 
+  // CRITICAL: NEVER scramble across subjects! Keep questions grouped strictly subject-wise.
+  const orderedItems = sortSubjectWise(picked.slice(0, count));
+  const sections = buildSections(orderedItems);
+
   // Persist every selected question hash as SEEN so it NEVER repeats next test!
   const now = Date.now();
-  for (const item of picked) {
+  for (const item of orderedItems) {
     const h = questionHash(item.en.question);
     try { markSeenStmt.run(h, item.subject || subject, now); } catch {}
   }
 
   return {
-    items: shuffle(picked).slice(0, count),
+    items: orderedItems,
+    sections,
     meta: {
       totalInPool: subjectPool.length,
-      unseenRemaining: Math.max(0, unseenCountBefore - picked.filter((p) => p.source !== "Dynamic Engine").length),
-      poolCycled
+      unseenRemaining: Math.max(0, unseenCountBefore - orderedItems.filter((p) => p.source !== "Dynamic Engine").length),
+      poolCycled,
+      sectionCount: sections.length
     }
   };
 }
@@ -1001,9 +1113,16 @@ const server = http.createServer(async (req, res) => {
       let source = "Smart Bank";
       let meta = { totalInPool: 0, unseenRemaining: 0, poolCycled: false };
 
+      let sections = [];
       const aiResult = await generateWithAI({ exam, subject, language, difficulty, count });
       if (aiResult && aiResult.length > 0) {
-        picked = aiResult;
+        picked = sortSubjectWise(
+          aiResult.map((q) => ({
+            ...q,
+            subject: (subject !== "Mixed Mock" && subject !== "General Knowledge") ? subject : (q.subject || "General Knowledge")
+          }))
+        );
+        sections = buildSections(picked);
         source = "Live AI";
         const now = Date.now();
         for (const item of picked) {
@@ -1012,6 +1131,7 @@ const server = http.createServer(async (req, res) => {
       } else {
         const res = selectQuestionsFromBank({ exam, subject, difficulty, count });
         picked = res.items;
+        sections = res.sections;
         meta = res.meta;
         const hasDynamic = picked.some((p) => p.source === "Dynamic Engine");
         source = hasDynamic ? "Smart VVI Bank + 1000+ Engine" : "Verified VVI Bank";
@@ -1027,6 +1147,7 @@ const server = http.createServer(async (req, res) => {
         difficulty,
         negativeMarking,
         count: formatted.length,
+        sections,
         meta,
         questions: formatted
       });
