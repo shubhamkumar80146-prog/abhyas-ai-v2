@@ -1,0 +1,543 @@
+"use strict";
+
+const crypto = require("node:crypto");
+const { SEED_QUESTIONS } = require("../data/seed_questions");
+const { EXTRA_VVI_QUESTIONS } = require("../data/extra_vvi_questions");
+const { generateMathV2, generateReasoningV2 } = require("../data/procedural_engine");
+const {
+  detectSubject,
+  detectLanguageStyle,
+  solveDoubtFromBank,
+  generateStudyNotes
+} = require("../data/notes_and_doubt");
+
+// ==================== IN-MEMORY READ-ONLY VVI BANK ====================
+function questionHash(qEn) {
+  return crypto.createHash("sha256").update(String(qEn || "").trim().toLowerCase()).digest("hex").slice(0, 24);
+}
+
+const BANK_ITEMS = [];
+const BANK_HASHES = new Set();
+const BANK_BY_ID = new Map();
+
+[...SEED_QUESTIONS, ...EXTRA_VVI_QUESTIONS].forEach((q) => {
+  const hash = questionHash(q.en.question);
+  if (BANK_HASHES.has(hash)) return;
+  BANK_HASHES.add(hash);
+  const id = BANK_ITEMS.length + 1;
+  const item = {
+    id,
+    hash,
+    subject: q.subject,
+    difficulty: q.difficulty || "Medium",
+    examTags: q.examTags || "",
+    source: "Verified VVI Bank",
+    en: q.en,
+    hi: q.hi,
+    answer: q.answer
+  };
+  BANK_ITEMS.push(item);
+  BANK_BY_ID.set(id, item);
+});
+
+// Row-compatible shape for notes_and_doubt.js
+const BANK_ROWS = BANK_ITEMS.map((item) => ({
+  id: item.id,
+  hash: item.hash,
+  subject: item.subject,
+  difficulty: item.difficulty,
+  exam_tags: item.examTags,
+  q_en: item.en.question,
+  q_hi: item.hi.question,
+  opts_en: JSON.stringify(item.en.options),
+  opts_hi: JSON.stringify(item.hi.options),
+  answer: item.answer,
+  exp_en: item.en.explanation,
+  exp_hi: item.hi.explanation,
+  source: item.source
+}));
+
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "same-origin",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Cache-Control": "no-store"
+};
+
+// Best-effort per-instance rate limiter
+const rateBuckets = new Map();
+function checkRateLimit(ip, bucket, maxReq, windowMs) {
+  const key = `${bucket}:${ip}`;
+  const now = Date.now();
+  let arr = rateBuckets.get(key) || [];
+  arr = arr.filter((t) => now - t < windowMs);
+  if (arr.length >= maxReq) {
+    rateBuckets.set(key, arr);
+    return { allowed: false, retryAfter: Math.max(1, Math.ceil((windowMs - (now - arr[0])) / 1000)) };
+  }
+  arr.push(now);
+  rateBuckets.set(key, arr);
+  if (rateBuckets.size > 2000) rateBuckets.clear();
+  return { allowed: true, retryAfter: 0 };
+}
+
+function getAIProvider() {
+  if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()) return "gemini";
+  if (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim()) return "openai";
+  return null;
+}
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function stripDangerousKeys(obj, depth = 0) {
+  if (depth > 8 || !obj || typeof obj !== "object") return obj;
+  if (Array.isArray(obj)) return obj.map((v) => stripDangerousKeys(v, depth + 1));
+  const clean = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+    clean[k] = stripDangerousKeys(v, depth + 1);
+  }
+  return clean;
+}
+
+function extractJSON(text) {
+  if (!text) return null;
+  const trimmed = text.trim();
+  try { return JSON.parse(trimmed); } catch {}
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced) { try { return JSON.parse(fenced[1].trim()); } catch {} }
+  const first = trimmed.indexOf("{");
+  const last = trimmed.lastIndexOf("}");
+  if (first !== -1 && last > first) {
+    try { return JSON.parse(trimmed.slice(first, last + 1)); } catch {}
+  }
+  return null;
+}
+
+async function callLLMText(prompt, expectJson = false) {
+  const provider = getAIProvider();
+  if (!provider) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 18000);
+  try {
+    if (provider === "gemini") {
+      const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
+      const body = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.5 } };
+      if (expectJson) body.generationConfig.responseMimeType = "application/json";
+      const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify(body) });
+      if (!resp.ok) throw new Error(`Gemini HTTP ${resp.status}`);
+      const data = await resp.json();
+      return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+    }
+    const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+    const payload = { model, temperature: 0.5, messages: [{ role: "user", content: prompt }] };
+    if (expectJson) payload.response_format = { type: "json_object" };
+    const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+      signal: controller.signal,
+      body: JSON.stringify(payload)
+    });
+    if (!resp.ok) throw new Error(`OpenAI HTTP ${resp.status}`);
+    const data = await resp.json();
+    return data?.choices?.[0]?.message?.content || null;
+  } catch (err) {
+    console.warn("[Abhyas Vercel API] AI fallback:", err.message);
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function formatQuestionForLanguage(item, language) {
+  const en = item.en;
+  const hi = item.hi;
+  let question, options, explanation;
+  if (language === "Hindi") {
+    question = hi.question;
+    options = hi.options.slice();
+    explanation = hi.explanation;
+  } else if (language === "English") {
+    question = en.question;
+    options = en.options.slice();
+    explanation = en.explanation;
+  } else {
+    question = `${hi.question}\n${en.question}`;
+    options = hi.options.map((h, i) => (h === en.options[i] ? h : `${h} / ${en.options[i]}`));
+    explanation = `${hi.explanation}\n\n${en.explanation}`;
+  }
+  return {
+    id: item.id || null,
+    hash: item.hash || questionHash(en.question),
+    subject: item.subject || "General Knowledge",
+    difficulty: item.difficulty || "Medium",
+    question,
+    options,
+    answer: item.answer,
+    explanation,
+    en,
+    hi
+  };
+}
+
+function selectQuestions(params, excludeHashes = []) {
+  const { exam, subject, difficulty, count } = params;
+  const globalSeen = new Set(Array.isArray(excludeHashes) ? excludeHashes.slice(0, 1000) : []);
+  const pickedHashes = new Set();
+  const picked = [];
+  let poolCycled = false;
+
+  const isSubjectMatch = (r) => {
+    if (subject === "Mixed Mock") return true;
+    if (subject === "General Knowledge") {
+      return ["General Knowledge", "Indian Polity", "History", "Geography", "Economy", "Current Affairs & Static GK"].includes(r.subject);
+    }
+    return r.subject === subject;
+  };
+  const matchDiff = (r) => r.difficulty === difficulty;
+  const matchExam = (r) => !exam || r.examTags.toLowerCase().includes(exam.toLowerCase());
+
+  const subjectPool = BANK_ITEMS.filter(isSubjectMatch);
+  const unseenCountBefore = subjectPool.filter((r) => !globalSeen.has(r.hash)).length;
+
+  const addIfNew = (item) => {
+    if (picked.length >= count) return;
+    if (pickedHashes.has(item.hash)) return;
+    pickedHashes.add(item.hash);
+    picked.push(item);
+  };
+
+  if (subject === "Mixed Mock") {
+    const subjects = [
+      "Indian Polity", "History", "Geography", "Economy",
+      "General Knowledge", "Current Affairs & Static GK",
+      "General Science", "Mathematics", "Reasoning", "Computer Awareness"
+    ];
+    const pools = {};
+    for (const s of subjects) {
+      const exact = shuffle(BANK_ITEMS.filter((r) => !globalSeen.has(r.hash) && r.subject === s && matchDiff(r) && matchExam(r)));
+      const diffOnly = shuffle(BANK_ITEMS.filter((r) => !globalSeen.has(r.hash) && r.subject === s && matchDiff(r) && !matchExam(r)));
+      const rest = shuffle(BANK_ITEMS.filter((r) => !globalSeen.has(r.hash) && r.subject === s && !matchDiff(r)));
+      pools[s] = [...exact, ...diffOnly, ...rest];
+    }
+    let idx = 0;
+    while (picked.length < count && idx < 40) {
+      let addedAny = false;
+      for (const s of shuffle(subjects)) {
+        if (picked.length >= count) break;
+        const c = pools[s][idx];
+        if (c) { addIfNew(c); addedAny = true; }
+      }
+      if (!addedAny) break;
+      idx++;
+    }
+  } else {
+    const u1 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && matchDiff(r) && matchExam(r)));
+    const u2 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && matchDiff(r) && !matchExam(r)));
+    const u3 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && !matchDiff(r)));
+    [...u1, ...u2, ...u3].forEach(addIfNew);
+  }
+
+  const textSeen = new Set([...globalSeen]);
+  const pickedTextSeen = new Set(picked.map((p) => p.en.question.toLowerCase()));
+  let safety = 0;
+  while (picked.length < count && safety < 120) {
+    safety++;
+    let gen = null;
+    if (subject === "Mathematics") gen = generateMathV2(difficulty);
+    else if (subject === "Reasoning") gen = generateReasoningV2(difficulty);
+    else if (subject === "Mixed Mock") gen = Math.random() < 0.5 ? generateMathV2(difficulty) : generateReasoningV2(difficulty);
+    else break;
+    const h = questionHash(gen.en.question);
+    const low = gen.en.question.toLowerCase();
+    if (!textSeen.has(h) && !pickedTextSeen.has(low)) {
+      textSeen.add(h);
+      pickedTextSeen.add(low);
+      picked.push({ ...gen, hash: h });
+    }
+  }
+
+  if (picked.length < count && subjectPool.length > 0) {
+    poolCycled = true;
+    shuffle(subjectPool).forEach(addIfNew);
+  }
+
+  return {
+    items: shuffle(picked).slice(0, count),
+    meta: {
+      totalInPool: subjectPool.length,
+      unseenRemaining: Math.max(0, unseenCountBefore - picked.filter((p) => p.source !== "Dynamic Engine").length),
+      poolCycled
+    }
+  };
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    if (req.body && typeof req.body === "object") return resolve(stripDangerousKeys(req.body));
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+      size += buf.length;
+      if (size > 512 * 1024) {
+        const err = new Error("Payload too large");
+        err.statusCode = 413;
+        reject(err);
+        return;
+      }
+      chunks.push(buf);
+    });
+    req.on("end", () => {
+      if (chunks.length === 0) return resolve({});
+      try {
+        resolve(stripDangerousKeys(JSON.parse(Buffer.concat(chunks).toString("utf8"))));
+      } catch {
+        const err = new Error("Invalid JSON");
+        err.statusCode = 400;
+        reject(err);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function sendJSON(res, status, data, extraHeaders = {}) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    ...SECURITY_HEADERS,
+    "Content-Type": "application/json; charset=utf-8",
+    ...extraHeaders
+  });
+  res.end(body);
+}
+
+function isSameOrigin(req) {
+  const origin = req.headers["origin"];
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === String(req.headers["host"] || "");
+  } catch {
+    return false;
+  }
+}
+
+module.exports = async function handler(req, res) {
+  try {
+    const url = new URL(req.url || "/", `https://${req.headers.host || "localhost"}`);
+    const pathname = url.pathname;
+    const method = req.method || "GET";
+    const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "anon").split(",")[0].trim().slice(0, 64);
+
+    if (!["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"].includes(method)) {
+      return sendJSON(res, 405, { error: "Method not allowed" });
+    }
+    if (["POST", "PUT", "DELETE"].includes(method) && !isSameOrigin(req)) {
+      return sendJSON(res, 403, { error: "Cross-origin request blocked." });
+    }
+    const rl = checkRateLimit(ip, pathname === "/api/generate" ? "gen" : "api", pathname === "/api/generate" ? 25 : 120, 60000);
+    if (!rl.allowed) {
+      return sendJSON(res, 429, { error: "Rate limit exceeded. Please try again shortly." }, { "Retry-After": String(rl.retryAfter) });
+    }
+
+    // 1. Health
+    if (pathname === "/api/health" && method === "GET") {
+      const aiProvider = getAIProvider();
+      return sendJSON(res, 200, {
+        status: "ok",
+        app: "Abhyas AI",
+        version: "2.1.0",
+        runtime: "vercel-serverless",
+        storage: "client",
+        questionsInBank: BANK_ITEMS.length,
+        aiMode: aiProvider ? "live_ai" : "smart_bank",
+        aiProvider: aiProvider || null
+      });
+    }
+
+    // 2. Question stats
+    if (pathname === "/api/questions/stats" && method === "GET") {
+      const bySubject = {};
+      for (const q of BANK_ITEMS) {
+        if (!bySubject[q.subject]) bySubject[q.subject] = { total: 0, Easy: 0, Medium: 0, Hard: 0 };
+        bySubject[q.subject].total += 1;
+        bySubject[q.subject][q.difficulty] = (bySubject[q.subject][q.difficulty] || 0) + 1;
+      }
+      return sendJSON(res, 200, { total: BANK_ITEMS.length, bySubject, aiMode: getAIProvider() ? "live_ai" : "smart_bank" });
+    }
+
+    // 3. Generate Mock Test (zero-repeat via client-sent excludeHashes!)
+    if (pathname === "/api/generate" && method === "POST") {
+      const body = await readJsonBody(req);
+      const exam = String(body.exam || "SSC CGL").trim().slice(0, 80) || "SSC CGL";
+      const subject = String(body.subject || "Mixed Mock").trim().slice(0, 60);
+      const language = ["Bilingual", "Hindi", "English"].includes(body.language) ? body.language : "Bilingual";
+      const difficulty = ["Easy", "Medium", "Hard"].includes(body.difficulty) ? body.difficulty : "Medium";
+      const count = Math.min(25, Math.max(3, parseInt(body.count, 10) || 10));
+      const negativeMarking = [0, 0.25, 0.33, 0.5].includes(Number(body.negativeMarking)) ? Number(body.negativeMarking) : 0;
+      const excludeHashes = Array.isArray(body.excludeHashes) ? body.excludeHashes : [];
+
+      let picked = null;
+      let source = "Verified VVI Bank";
+      let meta = { totalInPool: BANK_ITEMS.length, unseenRemaining: 0, poolCycled: false };
+
+      if (getAIProvider()) {
+        const prompt = `You are an expert Indian competitive exam question setter. Generate exactly ${count} unique, factually accurate MCQs for "${exam}". Subject: "${subject}". Difficulty: "${difficulty}". Return ONLY JSON: {"questions":[{"subject":"${subject === "Mixed Mock" ? "Indian Polity" : subject}","difficulty":"${difficulty}","en":{"question":"...","options":["A","B","C","D"],"explanation":"..."},"hi":{"question":"...","options":["A","B","C","D"],"explanation":"..."},"answer":0}]}`;
+        const raw = await callLLMText(prompt, true);
+        const parsed = extractJSON(raw);
+        const list = Array.isArray(parsed?.questions) ? parsed.questions : [];
+        const valid = list.filter((q) => q && q.en && q.hi && Array.isArray(q.en.options) && q.en.options.length === 4 && Array.isArray(q.hi.options) && q.hi.options.length === 4 && Number.isInteger(Number(q.answer)) && Number(q.answer) >= 0 && Number(q.answer) <= 3);
+        if (valid.length >= Math.min(3, count)) {
+          picked = valid.slice(0, count).map((q) => ({ ...q, hash: questionHash(q.en.question), answer: Number(q.answer) }));
+          source = "Live AI";
+        }
+      }
+
+      if (!picked) {
+        const sel = selectQuestions({ exam, subject, difficulty, count }, excludeHashes);
+        picked = sel.items;
+        meta = sel.meta;
+        source = picked.some((p) => p.source === "Dynamic Engine") ? "Smart VVI Bank + 1000+ Engine" : "Verified VVI Bank";
+      }
+
+      const formatted = picked.map((item) => formatQuestionForLanguage(item, language));
+      return sendJSON(res, 200, {
+        source, exam, subject, language, difficulty, negativeMarking,
+        count: formatted.length, meta, questions: formatted
+      });
+    }
+
+    // 4. Server-verified Exam Grading
+    if (pathname === "/api/submit" && method === "POST") {
+      const body = await readJsonBody(req);
+      const questions = Array.isArray(body.questions) ? body.questions : [];
+      const answers = Array.isArray(body.answers) ? body.answers : [];
+      if (questions.length === 0 || questions.length > 50) {
+        return sendJSON(res, 400, { error: "Invalid question count." });
+      }
+      const negativeMarking = [0, 0.25, 0.33, 0.5].includes(Number(body.negativeMarking)) ? Number(body.negativeMarking) : 0;
+      let correct = 0, wrong = 0, skipped = 0;
+      const subjectStats = {};
+      questions.forEach((q, i) => {
+        const subj = String(q?.subject || "General Knowledge").slice(0, 50);
+        if (!subjectStats[subj]) subjectStats[subj] = { correct: 0, wrong: 0, skipped: 0, total: 0 };
+        subjectStats[subj].total += 1;
+        const dbItem = q?.id ? BANK_BY_ID.get(Number(q.id)) : null;
+        const trueAns = dbItem ? dbItem.answer : (Number.isInteger(Number(q?.answer)) ? Number(q.answer) : 0);
+        const ans = answers[i];
+        if (ans === null || ans === undefined) { skipped++; subjectStats[subj].skipped++; }
+        else if (Number(ans) === trueAns) { correct++; subjectStats[subj].correct++; }
+        else { wrong++; subjectStats[subj].wrong++; }
+      });
+      const attempted = correct + wrong;
+      const now = Date.now();
+      const totalSec = Math.max(0, Math.min(7200, parseInt(body.totalSec, 10) || questions.length * 60));
+      const remainingSec = Math.max(0, parseInt(body.remainingSec, 10) || 0);
+      return sendJSON(res, 200, {
+        storage: "client",
+        record: {
+          id: now,
+          exam: String(body.exam || "SSC CGL").slice(0, 80),
+          subject: String(body.subject || "Mixed Mock").slice(0, 60),
+          language: ["Bilingual", "Hindi", "English"].includes(body.language) ? body.language : "Bilingual",
+          difficulty: ["Easy", "Medium", "Hard"].includes(body.difficulty) ? body.difficulty : "Medium",
+          negativeMarking,
+          source: String(body.source || "Verified VVI Bank").slice(0, 50),
+          total: questions.length,
+          correct, wrong, skipped,
+          marks: Math.round((correct - wrong * negativeMarking) * 100) / 100,
+          maxMarks: questions.length,
+          accuracy: attempted > 0 ? Math.round((correct / attempted) * 100) : 0,
+          timeTakenSec: Math.max(0, Math.min(totalSec, totalSec - remainingSec)),
+          totalSec,
+          subjectStats,
+          createdAt: now,
+          date: new Date(now).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+        }
+      });
+    }
+
+    // 5. Study Notes Generator (all 11 subjects + optional Live AI)
+    if (pathname === "/api/notes" && method === "POST") {
+      const body = await readJsonBody(req);
+      const exam = String(body.exam || "SSC CGL").trim().slice(0, 80);
+      const subject = String(body.subject || "Indian Polity").trim().slice(0, 60);
+      const topic = String(body.topic || "").trim().slice(0, 120);
+      const language = ["Bilingual", "Hindi", "English"].includes(body.language) ? body.language : "Bilingual";
+
+      if (getAIProvider()) {
+        const prompt = `Create high-yield VVI study revision notes for "${exam}". Subject: "${subject}". Topic: "${topic || "All VVI Topics"}". Language: "${language}". Return ONLY JSON: {"title":"...","keyPoints":["6-10 bullets"],"flashcards":[{"question":"...","answer":"...","explanation":"..."}]}`;
+        const raw = await callLLMText(prompt, true);
+        const parsed = extractJSON(raw);
+        if (parsed && Array.isArray(parsed.keyPoints) && parsed.keyPoints.length > 0) {
+          return sendJSON(res, 200, {
+            source: "Live AI Notes",
+            title: String(parsed.title || `${subject} Notes`).slice(0, 140),
+            exam, subject, topic, language,
+            generatedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
+            keyPoints: parsed.keyPoints.slice(0, 14).map(String),
+            flashcards: Array.isArray(parsed.flashcards) ? parsed.flashcards.slice(0, 12) : []
+          });
+        }
+      }
+      return sendJSON(res, 200, generateStudyNotes({ exam, subject, topic, language, dbRows: BANK_ROWS }));
+    }
+
+    // 6. Auto-Detect AI Doubt Solver
+    if (pathname === "/api/doubt" && method === "POST") {
+      const body = await readJsonBody(req);
+      const query = String(body.query || "").trim().slice(0, 800);
+      if (query.length < 2) return sendJSON(res, 400, { error: "Kripya apna sawal likhein." });
+      const detectedSubject = detectSubject(query);
+      const detectedLang = detectLanguageStyle(query);
+
+      if (getAIProvider()) {
+        const prompt = `You are Abhyas AI tutor for Indian competitive exams. Auto-detect subject and answer clearly in ${detectedLang}. Question: "${query}". Return ONLY JSON: {"detectedSubject":"...","answer":"...","explanation":"...","tip":"..."}`;
+        const raw = await callLLMText(prompt, true);
+        const parsed = extractJSON(raw);
+        if (parsed && parsed.answer) {
+          return sendJSON(res, 200, {
+            id: Date.now(), query,
+            source: "Live AI Tutor",
+            detectedSubject: String(parsed.detectedSubject || detectedSubject),
+            answer: String(parsed.answer),
+            explanation: String(parsed.explanation || ""),
+            tip: String(parsed.tip || ""),
+            related: []
+          });
+        }
+      }
+      const resData = solveDoubtFromBank(query, BANK_ROWS);
+      return sendJSON(res, 200, { id: Date.now(), query, ...resData });
+    }
+
+    // Client-side storage acknowledgements for Vercel stateless mode
+    if (pathname === "/api/seen/reset" && method === "POST") return sendJSON(res, 200, { ok: true, storage: "client" });
+    if (pathname === "/api/history" && method === "GET") return sendJSON(res, 200, { storage: "client", stats: { testsTaken: 0, lifetimeAccuracy: 0, totalCorrect: 0, totalWrong: 0, totalSkipped: 0, bestAccuracy: 0, todayQuestions: 0, dailyGoal: 20, streakDays: 0, bookmarksCount: 0 }, weakSubject: null, subjectMastery: [], trend: [], attempts: [] });
+    if (pathname.startsWith("/api/history")) return sendJSON(res, 200, { ok: true, storage: "client" });
+    if (pathname === "/api/bookmarks" && method === "GET") return sendJSON(res, 200, { storage: "client", bookmarks: [] });
+    if (pathname.startsWith("/api/bookmarks")) return sendJSON(res, 200, { ok: true, storage: "client" });
+    if (pathname === "/api/doubts" && method === "GET") return sendJSON(res, 200, { storage: "client", doubts: [] });
+    if (pathname.startsWith("/api/doubts")) return sendJSON(res, 200, { ok: true, storage: "client" });
+    if (pathname === "/api/session" && method === "GET") return sendJSON(res, 200, { session: null, storage: "client" });
+    if (pathname === "/api/session") return sendJSON(res, 200, { ok: true, storage: "client" });
+    if (pathname === "/api/preferences" && method === "GET") return sendJSON(res, 200, { prefs: {}, storage: "client" });
+    if (pathname === "/api/preferences") return sendJSON(res, 200, { ok: true, storage: "client" });
+
+    return sendJSON(res, 404, { error: "API route not found" });
+  } catch (err) {
+    const code = Number(err && err.statusCode) || 500;
+    if (code >= 500) console.error("[Abhyas Vercel API] Error:", err);
+    return sendJSON(res, code, { error: code >= 500 ? "Internal server error" : (err.message || "Bad request") });
+  }
+};

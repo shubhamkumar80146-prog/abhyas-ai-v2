@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Abhyas AI – Real Mock Test Series</title>
+  <meta name="description" content="Abhyas AI Real Mock Test Series for SSC GD, SSC CGL, CHSL, RRB NTPC, Group D, State Police &amp; competitive exams. Bilingual Hindi/English CBT mock tests with instant explanations and analytics." />
+  <meta name="theme-color" content="#1E3F35" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/logo-mark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Splash Screen (shown once per session, tap/Esc to skip) -->
+  <div id="splash" class="splash" role="dialog" aria-label="Abhyas AI Splash">
+    <div class="splash-inner">
+      <img class="splash-logo" src="/logo-splash.png" alt="Abhyas AI – AI Test Series Logo" width="196" height="196" />
+      <div class="splash-credit">Made by Shubham</div>
+      <div class="splash-progress"><span class="splash-bar"></span></div>
+    </div>
+    <div class="splash-hint">Tap anywhere to continue</div>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="loadingOverlay" class="overlay hidden" role="status" aria-live="polite">
+    <div class="modal-card loading-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <div class="modal-title" id="loadingTitle">Mock Test Taiyar Ho Raha Hai...</div>
+      <div class="modal-desc" id="loadingSub">Unique sawal load ho rahe hain. Kripya intezar karein.</div>
+    </div>
+  </div>
+
+  <!-- Custom Confirm Modal -->
+  <div id="modalOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div id="modalTitle" class="modal-title">Confirm</div>
+      <div id="modalMessage" class="modal-desc"></div>
+      <div id="modalExtra" class="modal-extra hidden"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" id="modalCancelBtn" type="button">Cancel</button>
+        <button class="btn btn-primary" id="modalConfirmBtn" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Sticky Top Navigation Bar -->
+    <header class="topbar">
+      <button class="brand-btn" id="brandHomeBtn" type="button" aria-label="Go to Home Setup">
+        <img class="brand-icon" src="/logo-mark.png" alt="Abhyas AI" width="40" height="40" />
+        <span class="brand-copy">
+          <span class="brand-name">Abhyas <span>AI</span></span>
+          <span class="brand-tagline">सफलता का अभ्यास</span>
+        </span>
+      </button>
+
+      <div class="top-actions">
+        <span class="server-badge" id="serverStatusBadge" title="Backend status">
+          <span class="status-dot" id="serverStatusDot"></span>
+          <span id="serverStatusText">Connecting…</span>
+        </span>
+        <button class="btn btn-sm btn-ghost nav-tab-btn" id="btnNavDoubt" type="button" title="Ask AI Doubt (Auto-detect)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span class="hide-xs">Ask AI</span>
+        </button>
+        <button class="btn btn-sm btn-ghost nav-tab-btn" id="btnNavNotes" type="button" title="Study Notes Generator">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span class="hide-xs">Notes</span>
+        </button>
+        <button class="btn btn-sm btn-ghost nav-tab-btn" id="btnHistory" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+          <span class="hide-xs">History</span>
+        </button>
+        <button class="btn btn-sm btn-icon" id="btnTheme" type="button" aria-label="Toggle Dark Mode" title="Toggle theme">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="hidden" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <!-- ==================== 1. SETUP VIEW ==================== -->
+      <section id="viewSetup" class="view fade-in">
+        <!-- Resume unfinished test banner -->
+        <div id="resumeBanner" class="resume-banner hidden" role="region" aria-label="Resume saved test">
+          <div class="resume-copy">
+            <strong>Adhoora Test Saved Hai</strong>
+            <span id="resumeMeta">Resume where you left off</span>
+          </div>
+          <div class="resume-actions">
+            <button class="btn btn-sm btn-primary" id="btnResumeTest" type="button">Resume</button>
+            <button class="btn btn-sm btn-ghost" id="btnDiscardResume" type="button">Discard</button>
+          </div>
+        </div>
+
+        <!-- Returning learner quick strip (shown once user has attempts or bookmarks) -->
+        <div id="quickStatsStrip" class="quick-stats hidden">
+          <div class="qs-item">
+            <span class="qs-val" id="qsTests">0</span>
+            <span class="qs-lbl">Tests</span>
+          </div>
+          <div class="qs-divider"></div>
+          <div class="qs-item">
+            <span class="qs-val qs-ok" id="qsAcc">0%</span>
+            <span class="qs-lbl">Accuracy</span>
+          </div>
+          <div class="qs-divider"></div>
+          <div class="qs-item">
+            <span class="qs-val qs-gold" id="qsToday">0/20</span>
+            <span class="qs-lbl">Today Goal</span>
+          </div>
+          <div class="qs-divider hide-xs"></div>
+          <div class="qs-item hide-xs">
+            <span class="qs-val" id="qsStreak">0d</span>
+            <span class="qs-lbl">Streak</span>
+          </div>
+          <div class="qs-actions">
+            <button class="qs-link" id="btnOpenBookmarks" type="button">Saved (<span id="qsBookmarks">0</span>)</button>
+            <button class="qs-link" id="btnQuickHistory" type="button">Analytics →</button>
+          </div>
+        </div>
+
+        <div class="card hero-card">
+          <div class="hero-header">
+            <div>
+              <h1 class="page-title">Real Mock Test Setup</h1>
+              <p class="page-sub">Zero-repeat VVI exam engine — jo exam aur subject chuno, sirf usi ke high-yield sawal milenge (UPSC, State PSC, SSC, Railways, Banking, Defence, Teaching &amp; Other).</p>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="selExam">Exam Chunein (All Competitive Exams)</label>
+              <select id="selExam">
+                <optgroup label="UPSC &amp; State PSC">
+                  <option value="UPSC CSE">UPSC CSE (IAS / IPS / IFS)</option>
+                  <option value="UPSC CDS">UPSC CDS</option>
+                  <option value="UPSC NDA">UPSC NDA</option>
+                  <option value="UPSC CAPF">UPSC CAPF (AC)</option>
+                  <option value="BPSC">BPSC (Bihar PSC)</option>
+                  <option value="UPPSC">UPPSC PCS</option>
+                  <option value="MPPSC">MPPSC</option>
+                  <option value="RPSC RAS">RPSC RAS</option>
+                  <option value="JPSC">JPSC / UKPSC / WBCS</option>
+                </optgroup>
+                <optgroup label="SSC Exams">
+                  <option value="SSC CGL" selected>SSC CGL</option>
+                  <option value="SSC CHSL">SSC CHSL</option>
+                  <option value="SSC GD">SSC GD Constable</option>
+                  <option value="SSC MTS">SSC MTS / Havaldar</option>
+                  <option value="SSC CPO">SSC CPO (SI)</option>
+                  <option value="SSC Stenographer">SSC Stenographer</option>
+                </optgroup>
+                <optgroup label="Railways (RRB)">
+                  <option value="RRB NTPC">RRB NTPC</option>
+                  <option value="RRB Group D">RRB Group D</option>
+                  <option value="RRB ALP">RRB ALP / Technician</option>
+                  <option value="RRB JE">RRB JE</option>
+                  <option value="RPF">RPF Constable / SI</option>
+                </optgroup>
+                <optgroup label="Banking &amp; Insurance">
+                  <option value="IBPS PO">IBPS PO</option>
+                  <option value="IBPS Clerk">IBPS Clerk</option>
+                  <option value="SBI PO">SBI PO</option>
+                  <option value="SBI Clerk">SBI Clerk</option>
+                  <option value="RBI Assistant">RBI Assistant / Grade B</option>
+                  <option value="LIC AAO">LIC AAO / ADO</option>
+                </optgroup>
+                <optgroup label="Police &amp; Defence">
+                  <option value="UP Police">UP Police Constable / SI</option>
+                  <option value="Bihar Police">Bihar Police / Daroga</option>
+                  <option value="Delhi Police">Delhi Police</option>
+                  <option value="State Police">State Police / SI</option>
+                  <option value="Army Agniveer">Indian Army Agniveer</option>
+                  <option value="Airforce Navy">Indian Airforce / Navy</option>
+                </optgroup>
+                <optgroup label="Teaching &amp; Entrance">
+                  <option value="CTET">CTET</option>
+                  <option value="UPTET">UPTET / State TET</option>
+                  <option value="CUET">CUET UG / PG</option>
+                  <option value="NEET">NEET (Biology / Science)</option>
+                  <option value="JEE Main">JEE Main (Foundation)</option>
+                </optgroup>
+                <optgroup label="Custom Exam">
+                  <option value="Other">Other (Apna Exam Likhein)</option>
+                </optgroup>
+              </select>
+              <div id="customExamWrap" class="custom-exam-wrap hidden">
+                <input type="text" id="customExamInput" maxlength="60" placeholder="Apne exam ka naam likhein (jaise: EPFO, AFCAT, DSSSB, HSSC)..." />
+                <div class="chip-row" id="examSuggestions">
+                  <button type="button" class="chip" data-exam="AFCAT">AFCAT</button>
+                  <button type="button" class="chip" data-exam="EPFO">EPFO</button>
+                  <button type="button" class="chip" data-exam="DSSSB">DSSSB</button>
+                  <button type="button" class="chip" data-exam="GATE">GATE</button>
+                  <button type="button" class="chip" data-exam="CAT">CAT</button>
+                </div>
+                <div id="customExamError" class="err-msg hidden">Kripya apne exam ka naam likhein (kam se kam 2 akshar).</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="selSubject">Subject (Strict Topic Filter)</label>
+              <select id="selSubject">
+                <option value="Mixed Mock">Mixed Full Mock (All Subjects)</option>
+                <option value="General Knowledge">General Knowledge / Full GS</option>
+                <option value="Indian Polity">Indian Polity (Constitution)</option>
+                <option value="History">History (Ancient / Medieval / Modern)</option>
+                <option value="Geography">Geography (India &amp; World)</option>
+                <option value="Economy">Economy &amp; Banking</option>
+                <option value="Current Affairs & Static GK">Current Affairs &amp; Static GK</option>
+                <option value="General Science">General Science (Phy / Chem / Bio)</option>
+                <option value="Mathematics">Mathematics (1000+ Dynamic)</option>
+                <option value="Reasoning">Reasoning (1000+ Dynamic)</option>
+                <option value="Computer Awareness">Computer Awareness</option>
+                <option value="English Language">English Language</option>
+                <option value="Hindi Grammar">हिन्दी व्याकरण (Hindi Grammar)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="selCount">Questions</label>
+              <select id="selCount">
+                <option value="5">5 Questions (Quick • 5 min)</option>
+                <option value="10" selected>10 Questions (Standard • 10 min)</option>
+                <option value="15">15 Questions (Practice • 15 min)</option>
+                <option value="20">20 Questions (Full • 20 min)</option>
+                <option value="25">25 Questions (Marathon • 25 min)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="selDifficulty">Difficulty</label>
+              <select id="selDifficulty">
+                <option value="Easy">Easy (Foundation)</option>
+                <option value="Medium" selected>Medium (Exam Level)</option>
+                <option value="Hard">Hard (UPSC / CGL Mains Level)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Negative Marking</label>
+            <div class="seg-row" id="negButtons" role="group" aria-label="Negative marking">
+              <button type="button" class="seg-btn active" data-neg="0">No Negative</button>
+              <button type="button" class="seg-btn" data-neg="0.25">−0.25</button>
+              <button type="button" class="seg-btn" data-neg="0.33">−0.33</button>
+              <button type="button" class="seg-btn" data-neg="0.5">−0.50</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Language</label>
+            <div class="seg-row seg-3" id="langButtons" role="group" aria-label="Question language">
+              <button type="button" class="seg-btn active" data-lang="Bilingual">Bilingual</button>
+              <button type="button" class="seg-btn" data-lang="Hindi">हिन्दी</button>
+              <button type="button" class="seg-btn" data-lang="English">English</button>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-cta" id="btnStartTest" type="button">
+            <span>Start Real Mock Test</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+
+          <div class="setup-meta-row">
+            <span id="bankInfoText">Zero-Repeat VVI Bank + 1000+ Engine</span>
+            <button type="button" class="meta-link-btn" id="btnResetSeen" title="Reset seen question history">↺ Reset Seen Questions</button>
+          </div>
+        </div>
+
+        <footer class="footer-note">Abhyas AI v2.1 • Zero-Repeat VVI • <strong>Made by Shubham</strong></footer>
+      </section>
+
+      <!-- ==================== 2. ACTIVE EXAM VIEW ==================== -->
+      <section id="viewExam" class="view hidden fade-in">
+        <div class="card exam-card">
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="examProgressFill"></div>
+          </div>
+
+          <div class="exam-topbar">
+            <div class="exam-tags">
+              <span class="tag-pill" id="examSourceTag">Smart Bank</span>
+              <span class="tag-pill tag-subj" id="questionSubjectTag">GK</span>
+            </div>
+            <div class="exam-right-meta">
+              <div class="inline-lang" id="inExamLangToggle" role="group" aria-label="Switch language during test">
+                <button type="button" class="il-btn" data-lang="Bilingual">Bi</button>
+                <button type="button" class="il-btn" data-lang="Hindi">हि</button>
+                <button type="button" class="il-btn" data-lang="English">EN</button>
+              </div>
+              <div class="timer-pill" id="timerDisplay" aria-live="off">10:00</div>
+            </div>
+          </div>
+
+          <div class="q-header-row">
+            <span class="q-counter" id="examMetaText">Question 1 of 10</span>
+            <div class="q-tools">
+              <button class="font-btn" id="btnFontDec" type="button" title="Decrease font size" aria-label="Decrease text size">A−</button>
+              <button class="font-btn" id="btnFontInc" type="button" title="Increase font size" aria-label="Increase text size">A+</button>
+              <span class="q-marks" id="examMarksTag">+1 / 0</span>
+            </div>
+          </div>
+
+          <div class="q-text" id="questionText"></div>
+          <div class="opt-list" id="optionsList" role="radiogroup" aria-label="Answer options"></div>
+
+          <div class="exam-controls">
+            <div class="exam-nav-group">
+              <button class="btn btn-secondary btn-sm" id="btnPrev" type="button">← Prev</button>
+              <button class="btn btn-ghost btn-sm" id="btnClearOpt" type="button">Clear</button>
+              <button class="btn btn-mark btn-sm" id="btnMarkReview" type="button" aria-pressed="false">☆ Mark</button>
+            </div>
+            <div class="exam-nav-group">
+              <button class="btn btn-primary btn-sm" id="btnNext" type="button">Save &amp; Next →</button>
+              <button class="btn btn-danger btn-sm" id="btnSubmitExam" type="button">Submit</button>
+            </div>
+          </div>
+
+          <div class="palette-wrap">
+            <div class="palette-head">
+              <span>Question Palette</span>
+              <div class="palette-legend">
+                <span><i class="leg leg-ans"></i>Answered (<b id="cntAns">0</b>)</span>
+                <span><i class="leg leg-mark"></i>Review (<b id="cntMark">0</b>)</span>
+                <span><i class="leg leg-skip"></i>Left (<b id="cntLeft">0</b>)</span>
+              </div>
+            </div>
+            <div class="palette" id="questionPalette"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 3. RESULT & REVIEW VIEW ==================== -->
+      <section id="viewResult" class="view hidden fade-in">
+        <div class="card">
+          <div class="result-hero">
+            <div class="ring-wrap" aria-label="Accuracy ring">
+              <svg class="acc-ring" viewBox="0 0 120 120">
+                <circle class="ring-bg" cx="60" cy="60" r="50" />
+                <circle class="ring-fg" id="accRingCircle" cx="60" cy="60" r="50" />
+              </svg>
+              <div class="ring-center">
+                <div class="ring-val" id="resAcc">0%</div>
+                <div class="ring-lbl">Accuracy</div>
+              </div>
+            </div>
+
+            <div class="result-summary-copy">
+              <div class="result-kicker" id="resultKicker">Test Completed</div>
+              <h2 class="page-title" style="margin-bottom:4px;" id="resultHeadline">Shandar Prayas!</h2>
+              <p class="page-sub" style="margin-bottom:12px;" id="resultSubtitle"></p>
+
+              <div class="result-kpis">
+                <div class="kpi-chip">
+                  <span class="kpi-val" id="resMarks">0 / 10</span>
+                  <span class="kpi-lbl">Net Marks</span>
+                </div>
+                <div class="kpi-chip kpi-ok">
+                  <span class="kpi-val" id="resCorrect">0</span>
+                  <span class="kpi-lbl">Correct</span>
+                </div>
+                <div class="kpi-chip kpi-bad">
+                  <span class="kpi-val" id="resWrong">0</span>
+                  <span class="kpi-lbl">Wrong</span>
+                </div>
+                <div class="kpi-chip kpi-warn">
+                  <span class="kpi-val" id="resSkip">0</span>
+                  <span class="kpi-lbl">Skipped</span>
+                </div>
+                <div class="kpi-chip">
+                  <span class="kpi-val" id="resTime">00:00</span>
+                  <span class="kpi-lbl">Time</span>
+                </div>
+                <div class="kpi-chip">
+                  <span class="kpi-val" id="resSpeed">0s/Q</span>
+                  <span class="kpi-lbl">Avg Speed</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="weakAreaCoach" class="coach-banner hidden">
+            <div class="coach-copy">
+              <strong id="coachTitle">Focus Topic</strong>
+              <span id="coachText">Is subject par thodi aur practice karke score boost karein.</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-secondary" id="btnCoachNotes" type="button">Study Notes</button>
+              <button class="btn btn-sm btn-primary" id="btnPracticeWeak" type="button">Practice Now →</button>
+            </div>
+          </div>
+
+          <div id="subjectBreakdownWrap" class="breakdown-wrap hidden">
+            <h3 class="section-mini-title">Subject-wise Performance</h3>
+            <div id="subjectBreakdownList" class="breakdown-list"></div>
+          </div>
+
+          <div class="result-actions no-print">
+            <button class="btn btn-primary" id="btnNewTest" type="button">Naya Test Lein</button>
+            <button class="btn btn-secondary hidden" id="btnRetryWrong" type="button">Retry Wrong Questions</button>
+            <button class="btn btn-ghost" id="btnRetakeSame" type="button">Retake Same Setup</button>
+            <button class="btn btn-ghost" id="btnPrintResult" type="button">Print / PDF</button>
+            <button class="btn btn-ghost" id="btnViewHistoryFromResult" type="button">History Dekhein</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="review-head">
+            <h3 class="section-mini-title" style="margin:0;">Detailed Solutions &amp; Explanations</h3>
+            <div class="filter-row no-print" id="reviewFilters">
+              <button class="filter-btn active" data-filter="all" type="button">All</button>
+              <button class="filter-btn" data-filter="correct" type="button">Correct</button>
+              <button class="filter-btn" data-filter="wrong" type="button">Wrong</button>
+              <button class="filter-btn" data-filter="skip" type="button">Unanswered</button>
+              <button class="filter-btn" data-filter="marked" type="button">Marked</button>
+            </div>
+          </div>
+          <div id="reviewContainer"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 4. HISTORY & ANALYTICS VIEW ==================== -->
+      <section id="viewHistory" class="view hidden fade-in">
+        <div class="card">
+          <div class="hist-top">
+            <div>
+              <h2 class="page-title" style="margin-bottom:2px;">History &amp; Analytics</h2>
+              <p class="page-sub" style="margin:0;">Backend SQLite mein saved aapke sabhi tests ka record. Kisi bhi test par click karke solutions dobara dekhein.</p>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-secondary btn-sm" id="btnGoBookmarksFromHist" type="button">Saved Doubts</button>
+              <button class="btn btn-secondary btn-sm" id="btnBackToSetup" type="button">← Setup</button>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div class="stat-val" id="lifeTests">0</div>
+              <div class="stat-lbl">Tests Taken</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val stat-ok" id="lifeAcc">0%</div>
+              <div class="stat-lbl">Lifetime Accuracy</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val stat-ok" id="lifeCorrect">0</div>
+              <div class="stat-lbl">Total Correct</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val stat-bad" id="lifeWrong">0</div>
+              <div class="stat-lbl">Total Wrong</div>
+            </div>
+          </div>
+
+          <div id="trendWrap" class="trend-wrap hidden">
+            <h3 class="section-mini-title">Recent Accuracy Trend</h3>
+            <div id="trendChart" class="trend-chart"></div>
+          </div>
+
+          <div id="masteryWrap" class="breakdown-wrap hidden">
+            <h3 class="section-mini-title">Subject Mastery</h3>
+            <div id="masteryList" class="breakdown-list"></div>
+          </div>
+
+          <div class="hist-list-header">
+            <h3 class="section-mini-title" style="margin:0;">Completed Tests</h3>
+            <button class="btn btn-danger btn-sm hidden" id="btnClearHistory" type="button">Clear All</button>
+          </div>
+
+          <div id="historyList"></div>
+        </div>
+        <footer class="footer-note">Abhyas AI v2.1 • Zero-Repeat VVI • <strong>Made by Shubham</strong></footer>
+      </section>
+
+      <!-- ==================== 5. REVISION NOTEBOOK (SAVED DOUBTS) ==================== -->
+      <section id="viewBookmarks" class="view hidden fade-in">
+        <div class="card">
+          <div class="hist-top">
+            <div>
+              <h2 class="page-title" style="margin-bottom:2px;">Saved Revision Notebook</h2>
+              <p class="page-sub" style="margin:0;">Exam se pehle revise karne ke liye aapke save kiye hue difficult sawal.</p>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm hidden" id="btnPracticeSaved" type="button">Practice Saved</button>
+              <button class="btn btn-secondary btn-sm" id="btnBookmarksBack" type="button">← Setup</button>
+            </div>
+          </div>
+          <div id="bookmarksList"></div>
+        </div>
+        <footer class="footer-note">Abhyas AI v2.1 • Zero-Repeat VVI • <strong>Made by Shubham</strong></footer>
+      </section>
+
+      <!-- ==================== 6. ASK AI DOUBT SOLVER (AUTO-DETECT) ==================== -->
+      <section id="viewDoubt" class="view hidden fade-in">
+        <div class="card">
+          <div class="hist-top">
+            <div>
+              <h2 class="page-title" style="margin-bottom:2px;">Ask AI Doubt Solver</h2>
+              <p class="page-sub" style="margin:0;">Koi subject select karne ki zaroorat nahi! Seedha apna sawal likhein (Hindi, English, Hinglish ya Math) — AI khud subject detect karke answer dega.</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btnDoubtBack" type="button">← Mock Test</button>
+          </div>
+
+          <div class="doubt-input-wrap">
+            <textarea id="doubtInput" rows="3" maxlength="800" placeholder="Apna koi bhi sawal likhein… jaise: '480 ka 25% kitna hota hai?', 'Article 21 kya hai?', '2, 6, 12, 20, 30, ?', 'SI on 5000 at 8% for 3 years'"></textarea>
+            <div class="chip-row" id="doubtExamples">
+              <button type="button" class="chip" data-q="480 ka 25% kitna hota hai?">480 ka 25%?</button>
+              <button type="button" class="chip" data-q="Article 21 kya hai?">Article 21</button>
+              <button type="button" class="chip" data-q="2, 6, 12, 20, 30, ?">2, 6, 12, 20, 30, ?</button>
+              <button type="button" class="chip" data-q="SI on 5000 at 8% for 3 years">Simple Interest</button>
+              <button type="button" class="chip" data-q="Kesavananda Bharati basic structure">Basic Structure</button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+              <button class="btn btn-primary" id="btnAskDoubt" type="button">Detect &amp; Solve Answer →</button>
+              <button class="btn btn-ghost btn-sm" id="btnClearDoubt" type="button">Clear</button>
+            </div>
+          </div>
+
+          <div id="doubtAnswerWrap" class="doubt-answer hidden">
+            <div class="doubt-answer-head">
+              <span class="tag-pill tag-subj" id="doubtDetectedSubj">Auto-Detected</span>
+              <span class="tag-pill" id="doubtSource">Smart AI</span>
+              <button class="btn btn-ghost btn-sm no-print" id="btnPrintDoubt" type="button" style="margin-left:auto;">Print</button>
+            </div>
+            <div class="doubt-q-echo" id="doubtEcho"></div>
+            <div class="doubt-ans-box">
+              <span class="doubt-lbl">Answer</span>
+              <div class="doubt-ans-text" id="doubtAnsText"></div>
+            </div>
+            <div class="rev-exp">
+              <div class="rev-exp-title">Step-by-Step Explanation</div>
+              <div id="doubtExpText"></div>
+            </div>
+            <div class="doubt-tip hidden" id="doubtTipText"></div>
+            <div id="doubtRelatedWrap" class="hidden" style="margin-top:14px;">
+              <div class="section-mini-title">Related VVI Questions</div>
+              <div id="doubtRelatedList"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card no-print">
+          <h3 class="section-mini-title">Recent Solved Doubts</h3>
+          <div id="recentDoubtsList"></div>
+        </div>
+        <footer class="footer-note">Abhyas AI v2.1 • Zero-Repeat VVI • <strong>Made by Shubham</strong></footer>
+      </section>
+
+      <!-- ==================== 7. STUDY NOTES GENERATOR ==================== -->
+      <section id="viewNotes" class="view hidden fade-in">
+        <div class="card no-print">
+          <div class="hist-top">
+            <div>
+              <h2 class="page-title" style="margin-bottom:2px;">VVI Study Notes Generator</h2>
+              <p class="page-sub" style="margin:0;">Kisi bhi exam ya topic ke crisp revision notes aur VVI flashcards generate karein — seedha Print ya PDF save karein.</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btnNotesBack" type="button">← Mock Test</button>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="notesExam">Exam Chunein</label>
+              <select id="notesExam">
+                <optgroup label="UPSC &amp; State PSC">
+                  <option value="UPSC CSE">UPSC CSE (IAS / IPS / IFS)</option>
+                  <option value="UPSC CDS">UPSC CDS</option>
+                  <option value="UPSC NDA">UPSC NDA</option>
+                  <option value="UPSC CAPF">UPSC CAPF (AC)</option>
+                  <option value="BPSC">BPSC (Bihar PSC)</option>
+                  <option value="UPPSC">UPPSC PCS</option>
+                  <option value="MPPSC">MPPSC</option>
+                  <option value="RPSC RAS">RPSC RAS</option>
+                  <option value="JPSC / UKPSC / WBCS">JPSC / UKPSC / WBCS</option>
+                </optgroup>
+                <optgroup label="SSC Exams">
+                  <option value="SSC CGL" selected>SSC CGL</option>
+                  <option value="SSC CHSL">SSC CHSL</option>
+                  <option value="SSC GD">SSC GD Constable</option>
+                  <option value="SSC MTS">SSC MTS / Havaldar</option>
+                  <option value="SSC CPO">SSC CPO (SI)</option>
+                  <option value="SSC Stenographer">SSC Stenographer</option>
+                </optgroup>
+                <optgroup label="Railways (RRB)">
+                  <option value="RRB NTPC">RRB NTPC</option>
+                  <option value="RRB Group D">RRB Group D</option>
+                  <option value="RRB ALP">RRB ALP / Technician</option>
+                  <option value="RRB JE">RRB JE</option>
+                  <option value="RPF">RPF Constable / SI</option>
+                </optgroup>
+                <optgroup label="Banking &amp; Insurance">
+                  <option value="IBPS PO">IBPS PO</option>
+                  <option value="IBPS Clerk">IBPS Clerk</option>
+                  <option value="SBI PO">SBI PO</option>
+                  <option value="SBI Clerk">SBI Clerk</option>
+                  <option value="RBI Assistant">RBI Assistant / Grade B</option>
+                  <option value="LIC AAO">LIC AAO / ADO</option>
+                </optgroup>
+                <optgroup label="Police &amp; Defence">
+                  <option value="UP Police">UP Police Constable / SI</option>
+                  <option value="Bihar Police">Bihar Police / Daroga</option>
+                  <option value="Delhi Police">Delhi Police</option>
+                  <option value="State Police">State Police / SI</option>
+                  <option value="Army Agniveer">Indian Army Agniveer</option>
+                  <option value="Airforce Navy">Indian Airforce / Navy</option>
+                </optgroup>
+                <optgroup label="Teaching &amp; Entrance">
+                  <option value="CTET">CTET</option>
+                  <option value="UPTET">UPTET / State TET</option>
+                  <option value="CUET">CUET UG / PG</option>
+                  <option value="NEET">NEET (Biology / Science)</option>
+                  <option value="JEE Main">JEE Main (Foundation)</option>
+                </optgroup>
+                <optgroup label="Custom Exam">
+                  <option value="Other">Other (Apna Exam Likhein)</option>
+                </optgroup>
+              </select>
+              <div id="notesCustomExamWrap" class="custom-exam-wrap hidden">
+                <input type="text" id="notesCustomExamInput" maxlength="60" placeholder="Apne exam ka naam likhein (jaise: EPFO, AFCAT, DSSSB)..." />
+                <div id="notesCustomExamError" class="err-msg hidden">Kripya apne exam ka naam likhein.</div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="notesSubject">Subject</label>
+              <select id="notesSubject">
+                <option value="Indian Polity">Indian Polity (Constitution)</option>
+                <option value="History">History (Ancient / Medieval / Modern)</option>
+                <option value="Geography">Geography (India &amp; World)</option>
+                <option value="Economy">Economy &amp; Banking</option>
+                <option value="General Science">General Science (Phy / Chem / Bio)</option>
+                <option value="Mathematics">Mathematics (Formulas &amp; Tricks)</option>
+                <option value="Reasoning">Reasoning (Patterns &amp; Tricks)</option>
+                <option value="Computer Awareness">Computer Awareness</option>
+                <option value="English Language">English Language</option>
+                <option value="Hindi Grammar">हिन्दी व्याकरण (Hindi Grammar)</option>
+                <option value="Current Affairs & Static GK">Current Affairs &amp; Static GK</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="notesTopic">Specific Topic</label>
+              <select id="notesTopic">
+                <option value="">All VVI Topics (Complete Chapter)</option>
+              </select>
+              <div id="notesCustomTopicWrap" class="custom-exam-wrap hidden">
+                <input type="text" id="notesCustomTopicInput" maxlength="120" placeholder="Apna topic likhein (jaise: Preamble, Mughal, Optics)..." />
+              </div>
+            </div>
+            <div class="field">
+              <label for="notesLang">Notes Language</label>
+              <select id="notesLang">
+                <option value="Bilingual" selected>Bilingual (Hindi + English)</option>
+                <option value="Hindi">हिन्दी</option>
+                <option value="English">English</option>
+              </select>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-cta" id="btnGenerateNotes" type="button">
+            <span>Generate Printable VVI Notes</span>
+          </button>
+        </div>
+
+        <div id="notesOutputCard" class="card hidden">
+          <div class="hist-top">
+            <div>
+              <span class="tag-pill tag-subj" id="notesSourceTag">Curated VVI Notes</span>
+              <h2 class="page-title" id="notesOutputTitle" style="margin-top:8px;">Study Notes</h2>
+              <p class="page-sub" id="notesOutputMeta" style="margin:0;"></p>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;" class="no-print">
+              <button class="btn btn-secondary btn-sm" id="btnCopyNotes" type="button">Copy</button>
+              <button class="btn btn-secondary btn-sm" id="btnDownloadNotes" type="button">Download</button>
+              <button class="btn btn-primary btn-sm" id="btnPrintNotes" type="button">Print / PDF</button>
+            </div>
+          </div>
+
+          <div class="notes-section">
+            <h3 class="section-mini-title">Key Exam Points &amp; Formulas</h3>
+            <ul class="notes-points" id="notesKeyPoints"></ul>
+          </div>
+
+          <div id="notesCardsWrap" class="notes-section hidden">
+            <h3 class="section-mini-title">VVI Quick-Revision Flashcards</h3>
+            <div id="notesFlashcards"></div>
+          </div>
+        </div>
+        <footer class="footer-note">Abhyas AI v2.1 • Zero-Repeat VVI • <strong>Made by Shubham</strong></footer>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
