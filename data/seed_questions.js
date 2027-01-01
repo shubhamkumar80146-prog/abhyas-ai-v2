@@ -13,7 +13,7 @@ const SEED_QUESTIONS = [
     difficulty: "Easy",
     examTags: "SSC GD,RRB Group D,State Police,SSC CHSL,RRB NTPC",
     en: {
-      question: "Which Article of the Indian Constitution deals with the Right to Equality?",
+      question: "Which Articles of the Indian Constitution deal with the Right to Equality?",
       options: ["Articles 14–18", "Articles 19–22", "Articles 23–24", "Articles 25–28"],
       explanation: "Articles 14 to 18 of the Indian Constitution guarantee the Right to Equality, including equality before law and abolition of untouchability."
     },
@@ -374,7 +374,7 @@ const SEED_QUESTIONS = [
       explanation: "Prohibition prevents a lower court or tribunal from exceeding its jurisdiction. Mandamus commands a public official to perform a duty."
     },
     hi: {
-      question: "अधीनस्थ न्यायालय को अपने अधिकार क्षेत्र से बाहर जाने से रोकने के लिए उच्च न्यायालय द्वारा कौन-सी रिट जारी की जाती है?",
+      question: "अधीनस्थ न्यायालय को अपने अधिकार क्षेत्र से बाहर जाने से रोकने के लिए उच्चतर न्यायालय द्वारा कौन-सी रिट जारी की जाती है?",
       options: ["परमादेश (Mandamus)", "बंदी प्रत्यक्षीकरण (Habeas Corpus)", "प्रतिषेध (Prohibition)", "अधिकार पृच्छा (Quo Warranto)"],
       explanation: "प्रतिषेध (Prohibition) रिट निचली अदालत को अपनी सीमा से बाहर कार्य करने से रोकती है।"
     },

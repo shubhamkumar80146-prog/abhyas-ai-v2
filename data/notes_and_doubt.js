@@ -491,6 +491,18 @@ function generateStudyNotes({ exam, subject, topic, language, dbRows }) {
     else if (allMatch.length > 0) pool = allMatch;
   }
 
+  const formatBilingualAnswer = (hiOpt, enOpt) => {
+    const h = String(hiOpt || "").trim();
+    const e = String(enOpt || "").trim();
+    if (!h) return e;
+    if (!e) return h;
+    const hLow = h.toLowerCase();
+    const eLow = e.toLowerCase();
+    if (hLow === eLow || hLow.includes(`(${eLow})`) || hLow.includes(eLow)) return h;
+    if (eLow.includes(hLow)) return e;
+    return `${h} / ${e}`;
+  };
+
   const flashcards = pool.slice(0, 12).map((r) => {
     let oEn = [], oHi = [];
     try { oEn = JSON.parse(r.opts_en); } catch {}
@@ -499,7 +511,7 @@ function generateStudyNotes({ exam, subject, topic, language, dbRows }) {
       subject: r.subject,
       difficulty: r.difficulty,
       question: language === "Hindi" ? r.q_hi : language === "English" ? r.q_en : `${r.q_hi}\n${r.q_en}`,
-      answer: language === "Hindi" ? (oHi[r.answer] || oEn[r.answer]) : language === "English" ? oEn[r.answer] : `${oHi[r.answer]} / ${oEn[r.answer]}`,
+      answer: language === "Hindi" ? (oHi[r.answer] || oEn[r.answer]) : language === "English" ? oEn[r.answer] : formatBilingualAnswer(oHi[r.answer], oEn[r.answer]),
       explanation: language === "Hindi" ? r.exp_hi : language === "English" ? r.exp_en : `${r.exp_hi}\n${r.exp_en}`
     };
   });

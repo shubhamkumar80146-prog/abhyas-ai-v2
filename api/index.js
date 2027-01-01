@@ -199,7 +199,15 @@ function formatQuestionForLanguage(item, language) {
     explanation = en.explanation;
   } else {
     question = `${hi.question}\n${en.question}`;
-    options = hi.options.map((h, i) => (h === en.options[i] ? h : `${h} / ${en.options[i]}`));
+    options = hi.options.map((h, i) => {
+      const hs = String(h || "").trim();
+      const es = String(en.options[i] || "").trim();
+      const hl = hs.toLowerCase();
+      const el = es.toLowerCase();
+      if (!es || hl === el || hl.includes(`(${el})`) || hl.includes(el)) return hs;
+      if (el.includes(hl)) return es;
+      return `${hs} / ${es}`;
+    });
     explanation = `${hi.explanation}\n\n${en.explanation}`;
   }
   return {

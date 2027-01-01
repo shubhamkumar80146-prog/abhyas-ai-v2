@@ -11,10 +11,10 @@ const ALL_SUBJECT_NOTES = {
       title: "Indian Polity – High-Yield VVI Revision Notes",
       keyPoints: [
         "Fundamental Rights (Part III, Art. 12–35): Equality (14–18), Freedom (19–22), Against Exploitation (23–24), Religion (25–28), Culture/Education (29–30), Constitutional Remedies (Art. 32 – Heart & Soul by Dr. Ambedkar).",
-        "Article 21: Right to Life & Personal Liberty — cannot be suspended even during National Emergency.",
+        "Article 21: Right to Life & Personal Liberty — along with Art. 20, cannot be suspended even during National Emergency (44th Amendment, 1978).",
         "DPSP (Part IV, Art. 36–51): Borrowed from Ireland; non-justiciable guiding principles for welfare state.",
         "Basic Structure Doctrine: Established in Kesavananda Bharati v. State of Kerala (1973, 13-judge bench).",
-        "Emergency Provisions: Art. 352 (National), Art. 356 (President's Rule), Art. 360 (Financial – never declared).",
+        "Emergency Provisions: Art. 352 (National), Art. 356 (President's Rule / State), Art. 360 (Financial – never declared).",
         "Key Amendments: 42nd (Mini Constitution, 1976), 44th (Right to Property moved to Art. 300A), 52nd (Anti-Defection, 10th Schedule), 61st (Voting age 21→18), 73rd (Panchayati Raj, 11th Schedule), 74th (Municipalities, 12th Schedule).",
         "Minimum Ages: Panchayat (21 yrs), Lok Sabha (25 yrs), Rajya Sabha (30 yrs), President/Governor (35 yrs).",
         "Key Bodies: Finance Commission (Art. 280), Election Commission (Art. 324), UPSC (Art. 315), CAG (Art. 148), Attorney General (Art. 76)."
@@ -24,10 +24,10 @@ const ALL_SUBJECT_NOTES = {
       title: "भारतीय राजव्यवस्था (Indian Polity) – VVI रिवीजन नोट्स",
       keyPoints: [
         "मौलिक अधिकार (भाग III, अनु. 12–35): समानता (14–18), स्वतंत्रता (19–22), शोषण विरुद्ध (23–24), धर्म (25–28), संस्कृति व शिक्षा (29–30), संवैधानिक उपचार (अनु. 32 – डॉ. अंबेडकर द्वारा 'संविधान की आत्मा')।",
-        "अनुच्छेद 21: प्राण और दैहिक स्वतंत्रता का अधिकार — राष्ट्रीय आपातकाल में भी निलंबित नहीं होता।",
+        "अनुच्छेद 21: प्राण और दैहिक स्वतंत्रता का अधिकार — अनु. 20 के साथ यह राष्ट्रीय आपातकाल में भी निलंबित नहीं होता (44वाँ संशोधन, 1978)।",
         "राज्य के नीति निदेशक तत्व (भाग IV, अनु. 36–51): आयरलैंड से लिए गए; न्यायालय में प्रवर्तनीय नहीं।",
         "मूल ढाँचे का सिद्धांत (Basic Structure): केशवानंद भारती मामला (1973, 13 न्यायाधीशों की पीठ) में स्थापित।",
-        "आपातकाल अनुच्छेद: अनु. 352 (राष्ट्रीय), अनु. 356 (राष्ट्रपति शासन), अनु. 360 (वित्तीय – अभी तक नहीं लगा)।",
+        "आपातकाल अनुच्छेद: अनु. 352 (राष्ट्रीय), अनु. 356 (राष्ट्रपति शासन / राज्य), अनु. 360 (वित्तीय – अभी तक नहीं लगा)।",
         "प्रमुख संशोधन: 42वाँ (लघु संविधान, 1976), 44वाँ (संपत्ति अधिकार अनु. 300A), 52वाँ (दलबदल/10वीं अनुसूची), 61वाँ (मतदान आयु 21→18), 73वाँ (पंचायती राज/11वीं अनुसूची), 74वाँ (नगर पालिका/12वीं अनुसूची)।",
         "न्यूनतम आयु: पंचायत (21), लोकसभा (25), राज्यसभा (30), राष्ट्रपति/राज्यपाल (35 वर्ष)।",
         "प्रमुख संवैधानिक संस्थाएँ: वित्त आयोग (अनु. 280), निर्वाचन आयोग (अनु. 324), UPSC (अनु. 315), CAG (अनु. 148), महान्यायवादी (अनु. 76)।"

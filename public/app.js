@@ -2161,12 +2161,130 @@
       }
     });
 
-    // ==================== UNIVERSAL PRINT / PDF ENGINE ====================
+    // ==================== UNIVERSAL PRINT / PDF ENGINE (PUBLICATION GRADE) ====================
+    function escHtml(str) {
+      return String(str || "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+    }
+
+    function splitBilingualLines(text) {
+      const parts = String(text || "").split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      if (parts.length >= 2) {
+        return { primary: parts[0], secondary: parts.slice(1).join("\n") };
+      }
+      return { primary: parts[0] || "", secondary: "" };
+    }
+
     function buildPrintableHTML(title, sourceEl) {
       const clone = sourceEl.cloneNode(true);
       clone.querySelectorAll(".no-print, .toast-wrap, .overlay, script").forEach((n) => n.remove());
       clone.classList.remove("hidden");
-      const safeTitle = String(title || "Abhyas AI – Study Sheet").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+
+      // Strip internal DOM ids so exported HTML stays clean
+      clone.removeAttribute("id");
+      clone.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+
+      // Upgrade Key Exam Points into numbered, cleanly separated bilingual cards
+      const pointsList = clone.querySelector(".notes-points");
+      if (pointsList) {
+        const items = Array.from(pointsList.querySelectorAll("li"));
+        const wrap = document.createElement("div");
+        wrap.className = "kp-grid";
+        items.forEach((li, idx) => {
+          const { primary, secondary } = splitBilingualLines(li.textContent);
+          const card = document.createElement("div");
+          card.className = "kp-card";
+          const num = document.createElement("span");
+          num.className = "kp-num";
+          num.textContent = String(idx + 1).padStart(2, "0");
+          const body = document.createElement("div");
+          body.className = "kp-body";
+          const p1 = document.createElement("div");
+          p1.className = "kp-hi";
+          p1.textContent = primary;
+          body.appendChild(p1);
+          if (secondary) {
+            const p2 = document.createElement("div");
+            p2.className = "kp-en";
+            p2.textContent = secondary;
+            body.appendChild(p2);
+          }
+          card.appendChild(num);
+          card.appendChild(body);
+          wrap.appendChild(card);
+        });
+        pointsList.replaceWith(wrap);
+      }
+
+      // Upgrade Flashcards into structured Q-badge + Answer band + Explanation callout
+      clone.querySelectorAll(".flashcard").forEach((fc, idx) => {
+        const qEl = fc.querySelector(".fc-q");
+        const aEl = fc.querySelector(".fc-a");
+        const eEl = fc.querySelector(".fc-e");
+        const rawQ = qEl ? qEl.textContent.replace(/^Q\d+\.\s*/i, "").trim() : "";
+        const rawA = aEl ? aEl.textContent.replace(/^Ans:\s*/i, "").trim() : "";
+        const rawE = eEl ? eEl.textContent.trim() : "";
+        const qParts = splitBilingualLines(rawQ);
+        const eParts = splitBilingualLines(rawE);
+
+        fc.innerHTML = "";
+        const qHead = document.createElement("div");
+        qHead.className = "fc-head";
+        const badge = document.createElement("span");
+        badge.className = "fc-badge";
+        badge.textContent = `Q${idx + 1}`;
+        const qBody = document.createElement("div");
+        qBody.className = "fc-q-body";
+        const q1 = document.createElement("div");
+        q1.className = "fc-q-hi";
+        q1.textContent = qParts.primary;
+        qBody.appendChild(q1);
+        if (qParts.secondary) {
+          const q2 = document.createElement("div");
+          q2.className = "fc-q-en";
+          q2.textContent = qParts.secondary;
+          qBody.appendChild(q2);
+        }
+        qHead.appendChild(badge);
+        qHead.appendChild(qBody);
+        fc.appendChild(qHead);
+
+        if (rawA) {
+          const ansBar = document.createElement("div");
+          ansBar.className = "fc-ans-bar";
+          const lbl = document.createElement("span");
+          lbl.className = "fc-ans-lbl";
+          lbl.textContent = "Answer";
+          const val = document.createElement("span");
+          val.className = "fc-ans-val";
+          val.textContent = rawA;
+          ansBar.appendChild(lbl);
+          ansBar.appendChild(val);
+          fc.appendChild(ansBar);
+        }
+
+        if (rawE) {
+          const expBox = document.createElement("div");
+          expBox.className = "fc-exp-box";
+          const eLbl = document.createElement("div");
+          eLbl.className = "fc-exp-lbl";
+          eLbl.textContent = "Explanation";
+          expBox.appendChild(eLbl);
+          const e1 = document.createElement("div");
+          e1.className = "fc-exp-hi";
+          e1.textContent = eParts.primary;
+          expBox.appendChild(e1);
+          if (eParts.secondary) {
+            const e2 = document.createElement("div");
+            e2.className = "fc-exp-en";
+            e2.textContent = eParts.secondary;
+            expBox.appendChild(e2);
+          }
+          fc.appendChild(expBox);
+        }
+      });
+
+      const safeTitle = escHtml(title || "Abhyas AI – Study Sheet");
+      const safeName = state.studentName ? escHtml(state.studentName) : "";
       const dateStr = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
       return `<!DOCTYPE html>
 <html lang="hi">
@@ -2174,88 +2292,338 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${safeTitle}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 <style>
-  @page { size: A4; margin: 14mm; }
+  @page { size: A4; margin: 13mm 12mm; }
   * { box-sizing: border-box; }
-  body {
-    font-family: "Noto Sans Devanagari", "Plus Jakarta Sans", -apple-system, "Segoe UI", Arial, sans-serif;
-    background: #FFFFFF;
-    color: #111815;
+  html, body {
     margin: 0;
-    padding: 18px 22px;
+    padding: 0;
+    background: #F4F1EA;
+    color: #18231E;
+    font-family: "Plus Jakarta Sans", "Noto Sans Devanagari", -apple-system, "Segoe UI", Arial, sans-serif;
     line-height: 1.55;
-    font-size: 13.5px;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sheet {
+    max-width: 820px;
+    margin: 18px auto 32px;
+    background: #FFFFFF;
+    border: 1px solid #E2D9C7;
+    border-radius: 14px;
+    padding: 26px 28px 22px;
+    box-shadow: 0 8px 28px rgba(30, 63, 53, 0.06);
+  }
+  .print-bar {
+    max-width: 820px;
+    margin: 16px auto 0;
+    padding: 10px 14px;
+    background: #1E3F35;
+    color: #FFFDF8;
+    border-radius: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+  }
+  .print-bar button {
+    background: #D4AF37;
+    color: #16241E;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
   }
   .print-brand {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
     border-bottom: 2px solid #1E3F35;
-    padding-bottom: 10px;
-    margin-bottom: 16px;
+    padding-bottom: 12px;
+    margin-bottom: 18px;
   }
-  .print-brand strong { font-size: 18px; color: #1E3F35; }
-  .print-brand span { font-size: 11.5px; color: #555; }
-  .print-bar {
-    background: #F4EFE3;
-    border: 1px solid #DDD2BB;
-    padding: 10px 14px;
-    border-radius: 8px;
-    margin-bottom: 16px;
+  .brand-left {
     display: flex;
-    justify-content: space-between;
     align-items: center;
     gap: 10px;
   }
-  .print-bar button {
+  .brand-monogram {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
     background: #1E3F35;
-    color: #FFF;
-    border: none;
-    padding: 8px 14px;
-    border-radius: 6px;
-    font-weight: 700;
-    cursor: pointer;
+    color: #E7C86B;
+    font-weight: 800;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
-  @media print { .print-bar { display: none !important; } body { padding: 0; } }
-  h1, h2, h3 { color: #1E3F35; margin: 8px 0 6px; }
-  .page-title { font-size: 20px; }
-  .page-sub { font-size: 12.5px; color: #555; margin-bottom: 12px; }
-  .section-mini-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #555; border-bottom: 1px solid #DDD; padding-bottom: 4px; margin: 16px 0 10px; }
-  .tag-pill { display: inline-block; font-size: 11px; font-weight: 700; background: #E5EFEA; color: #1E3F35; padding: 2px 8px; border-radius: 99px; margin-right: 6px; }
-  .notes-points { padding-left: 20px; }
-  .notes-points li { margin-bottom: 10px; white-space: pre-line; break-inside: avoid; }
-  .flashcard, .rev-item, .doubt-answer { border: 1px solid #D4D4D4; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; break-inside: avoid; background: #FFFFFF; }
-  .fc-q, .rev-q { font-weight: 700; white-space: pre-line; margin-bottom: 5px; }
-  .fc-a { font-weight: 700; color: #177041; margin-bottom: 3px; }
-  .fc-e { font-size: 12px; color: #444; white-space: pre-line; }
-  .rev-opt { border: 1px solid #DDD; padding: 5px 9px; border-radius: 6px; margin: 4px 0; font-size: 12.5px; display: flex; justify-content: space-between; }
-  .rev-opt.correct { background: #EBF7F0 !important; border-color: #177041; color: #0F5E34; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .rev-opt.wrong { background: #FDEEEC !important; border-color: #B42318; color: #9E1C13; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .rev-exp, .doubt-ans-box { background: #FFF8E6 !important; border: 1px solid #DFBA62; border-radius: 6px; padding: 8px 10px; margin-top: 7px; font-size: 12.5px; white-space: pre-line; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .doubt-ans-box { background: #EBF7F0 !important; border-color: #177041; }
-  .doubt-ans-text { font-weight: 800; font-size: 15px; }
-  .result-hero { display: flex; gap: 18px; align-items: center; margin-bottom: 12px; border: 1px solid #DDD; border-radius: 8px; padding: 12px; }
+  .brand-title { font-size: 16px; font-weight: 800; color: #1E3F35; letter-spacing: 0.03em; line-height: 1.1; }
+  .brand-tag { font-size: 11px; color: #6B756F; font-weight: 600; }
+  .brand-meta {
+    text-align: right;
+    font-size: 11.5px;
+    color: #4D5B54;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .brand-meta strong { color: #1E3F35; }
+  .hist-top { margin-bottom: 10px; }
+  .tag-pill {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: #E8F1EC;
+    color: #1E3F35;
+    padding: 3px 9px;
+    border-radius: 99px;
+    margin-right: 6px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  h1, h2, h3 { color: #1E3F35; margin: 6px 0; }
+  .page-title { font-size: 19px; font-weight: 800; line-height: 1.3; margin: 8px 0 4px; }
+  .page-sub { font-size: 12px; color: #5E6C65; margin: 0 0 12px; font-weight: 500; }
+  .section-mini-title {
+    font-size: 11.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: #1E3F35;
+    border-bottom: 1.5px solid #E2D9C7;
+    padding-bottom: 5px;
+    margin: 20px 0 11px;
+    break-after: avoid;
+  }
+  /* Numbered Key Exam Points */
+  .kp-grid { display: flex; flex-direction: column; gap: 8px; }
+  .kp-card {
+    display: flex;
+    gap: 11px;
+    align-items: flex-start;
+    border: 1px solid #E3DCD0;
+    border-left: 3px solid #1E3F35;
+    border-radius: 8px;
+    padding: 9px 12px;
+    background: #FCFBF8;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .kp-num {
+    flex: 0 0 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: #E8F1EC;
+    color: #1E3F35;
+    font-size: 11px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .kp-body { flex: 1; min-width: 0; }
+  .kp-hi { font-size: 12.8px; font-weight: 600; color: #16221D; line-height: 1.5; }
+  .kp-en {
+    font-size: 12px;
+    color: #485650;
+    line-height: 1.48;
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px dashed #DFD7C8;
+  }
+  /* Structured Flashcards */
+  .flashcard, .rev-item, .doubt-answer {
+    border: 1px solid #DDD6C9;
+    border-radius: 10px;
+    padding: 12px 13px;
+    margin-bottom: 10px;
+    background: #FFFFFF;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .fc-head { display: flex; gap: 9px; align-items: flex-start; margin-bottom: 8px; }
+  .fc-badge {
+    flex-shrink: 0;
+    background: #1E3F35;
+    color: #FFFDF8;
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 6px;
+    margin-top: 2px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .fc-q-body { flex: 1; min-width: 0; }
+  .fc-q-hi { font-size: 13px; font-weight: 700; color: #14201B; line-height: 1.45; }
+  .fc-q-en { font-size: 12.2px; font-weight: 600; color: #404E48; line-height: 1.4; margin-top: 2px; }
+  .fc-ans-bar {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    background: #EBF7F0;
+    border: 1px solid #B7DEC8;
+    border-radius: 7px;
+    padding: 6px 10px;
+    margin-bottom: 7px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .fc-ans-lbl {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #146338;
+    flex-shrink: 0;
+  }
+  .fc-ans-val { font-size: 12.6px; font-weight: 700; color: #0E4D2B; }
+  .fc-exp-box {
+    background: #FCF7E8;
+    border: 1px solid #E8D08B;
+    border-radius: 7px;
+    padding: 7px 10px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .fc-exp-lbl {
+    font-size: 9.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: #8A6514;
+    margin-bottom: 3px;
+  }
+  .fc-exp-hi { font-size: 12px; color: #2B3630; line-height: 1.45; }
+  .fc-exp-en { font-size: 11.5px; color: #55615B; line-height: 1.42; margin-top: 3px; padding-top: 3px; border-top: 1px dashed #E5D3A0; }
+  /* Result & Review support */
+  .rev-section-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    background: #F1ECE1;
+    border-left: 3px solid #1E3F35;
+    color: #1E3F35;
+    padding: 6px 10px;
+    border-radius: 6px;
+    margin: 12px 0 8px;
+    break-after: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .rev-meta-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .rev-status { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #F1ECE1; color: #5E6C65; }
+  .rev-status.ok { background: #EBF7F0; color: #146338; }
+  .rev-status.bad { background: #FDEEEC; color: #B42318; }
+  .rev-q { font-weight: 700; white-space: pre-line; margin-bottom: 6px; line-height: 1.45; }
+  .rev-opt { border: 1px solid #E2DDD2; padding: 5px 9px; border-radius: 6px; margin: 4px 0; font-size: 12.2px; display: flex; justify-content: space-between; gap: 8px; }
+  .rev-opt.correct { background: #EBF7F0; border-color: #177041; color: #0F5E34; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rev-opt.wrong { background: #FDEEEC; border-color: #B42318; color: #9E1C13; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rev-opt-tag { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+  .rev-exp, .doubt-ans-box { background: #FCF7E8; border: 1px solid #E8D08B; border-radius: 7px; padding: 8px 10px; margin-top: 7px; font-size: 12px; white-space: pre-line; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rev-exp-title { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: #8A6514; margin-bottom: 3px; }
+  .doubt-ans-box { background: #EBF7F0; border-color: #B7DEC8; }
+  .doubt-ans-text { font-weight: 800; font-size: 15px; color: #0E4D2B; }
+  .result-hero { display: flex; gap: 18px; align-items: center; margin-bottom: 12px; border: 1px solid #DDD6C9; border-radius: 10px; padding: 12px 14px; }
   .ring-wrap { width: 92px; height: 92px; position: relative; flex-shrink: 0; }
   .ring-wrap svg { width: 92px; height: 92px; transform: rotate(-90deg); }
   .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 800; }
   .result-kpis { display: flex; flex-wrap: wrap; gap: 8px; }
-  .kpi-chip { border: 1px solid #DDD; border-radius: 6px; padding: 5px 10px; }
-  .kpi-val { display: block; font-weight: 800; }
-  .kpi-lbl { font-size: 10.5px; color: #555; }
-  .print-foot { margin-top: 22px; padding-top: 8px; border-top: 1px solid #DDD; font-size: 11px; color: #666; text-align: center; }
+  .kpi-chip { border: 1px solid #E2DDD2; border-radius: 7px; padding: 5px 10px; background: #FCFBF8; }
+  .kpi-val { display: block; font-weight: 800; font-size: 13.5px; }
+  .kpi-lbl { font-size: 10px; color: #5E6C65; }
+  .breakdown-list { display: flex; flex-direction: column; gap: 6px; }
+  .bd-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; }
+  .bd-track { height: 7px; border-radius: 99px; background: #EFEAE0; overflow: hidden; }
+  .bd-fill { height: 100%; background: #1E3F35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bd-fill.good { background: #177041; }
+  .bd-fill.mid { background: #C29124; }
+  .bd-fill.low { background: #B42318; }
+  .print-foot {
+    margin-top: 22px;
+    padding-top: 10px;
+    border-top: 1px solid #E2D9C7;
+    font-size: 11px;
+    color: #5E6C65;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .print-foot strong { color: #1E3F35; }
+  p, li, div { orphans: 3; widows: 3; }
+  @media (max-width: 600px) {
+    .print-bar { margin: 10px 10px 0; }
+    .sheet { margin: 10px 10px 24px; padding: 18px 14px 16px; border-radius: 10px; }
+    .brand-meta { text-align: left; }
+    .page-title { font-size: 17px; }
+    .fc-ans-bar { flex-direction: column; gap: 2px; }
+  }
+  @media print {
+    html, body { background: #FFFFFF; }
+    .print-bar { display: none !important; }
+    .sheet {
+      max-width: none;
+      margin: 0;
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+    }
+  }
 </style>
 </head>
 <body>
   <div class="print-bar">
-    <span><strong>Abhyas AI Print Sheet</strong> — Print ya "Save as PDF" chunein</span>
-    <button onclick="window.print()">Print / Save PDF</button>
+    <span><strong>Abhyas AI Study Sheet</strong> — Print or save as PDF</span>
+    <button type="button" onclick="window.print()">Print / Save PDF</button>
   </div>
-  <div class="print-brand">
-    <strong>ABHYAS AI • सफलता का अभ्यास</strong>
-    <span>${safeTitle} • ${dateStr}</span>
-  </div>
-  ${clone.innerHTML}
-  <div class="print-foot">Generated by Abhyas AI v2.1 • Designed & Developed by Shubham Sharma</div>
+  <main class="sheet">
+    <header class="print-brand">
+      <div class="brand-left">
+        <div class="brand-monogram" aria-hidden="true">A</div>
+        <div>
+          <div class="brand-title">ABHYAS AI</div>
+          <div class="brand-tag">सफलता का अभ्यास</div>
+        </div>
+      </div>
+      <div class="brand-meta">
+        ${safeName ? `<div>Student: <strong>${safeName}</strong></div>` : ""}
+        <div>${dateStr}</div>
+      </div>
+    </header>
+    ${clone.innerHTML}
+    <footer class="print-foot">
+      <span>Abhyas AI v2.1</span>
+      <span>Designed &amp; Developed by <strong>Shubham Sharma</strong></span>
+    </footer>
+  </main>
 </body>
 </html>`;
     }
