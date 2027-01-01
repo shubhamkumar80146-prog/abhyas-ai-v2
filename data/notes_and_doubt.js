@@ -218,12 +218,12 @@ function reverseNum(n) {
 
 function trySolveNumberAnalogy(rawText) {
   const cleaned = cleanOcrText(rawText);
-  // Matches: 24 : 416 :: 42 : ?  |  24:416::42: 27  |  24: 416: 42: 7  |  24: 416 42 ?
+  // Matches: 24 : 416 :: 42 : ?  |  24:416::42: 27  |  24 - 416 42 : ?  |  24: 416: 42: 7
   const m =
-    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*[:;=]\s*(\d+)\s*[:;]?\s*(?:\?|27|7|2)?(?:\s|$|[a-dA-D][)\].])/i) ||
-    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s+as\s+(\d+)\s*[:;]?\s*\??/i) ||
-    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(?:\?|27|7|2)\b/i) ||
-    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s+(\d+)\s*[:;]?\s*\?/i);
+    cleaned.match(/(\d+)\s*[:;\-]\s*(\d+)\s*[:;]\s*[:;=]\s*(\d+)\s*[:;\-]?\s*(?:\?|27|7|2)?(?:\s|$|[a-dA-D][)\].])/i) ||
+    cleaned.match(/(\d+)\s*[:;\-]\s*(\d+)\s+as\s+(\d+)\s*[:;\-]?\s*\??/i) ||
+    cleaned.match(/(\d+)\s*[:;\-]\s*(\d+)\s*[:;\-]\s*(\d+)\s*[:;\-]\s*(?:\?|27|7|2)\b/i) ||
+    cleaned.match(/(\d+)\s*[:;\-]\s*(\d+)\s+(\d+)\s*[:;\-]?\s*\?/i);
   if (!m) return null;
   const A = Number(m[1]), B = Number(m[2]), C = Number(m[3]);
   const mcqOpts = extractMcqOptions(cleaned);

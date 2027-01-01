@@ -2415,7 +2415,7 @@
 
     function looksLikeMathOrReasoning(text) {
       const t = String(text || "");
-      const hasAnalogy = /\d+\s*[:;]\s*\d+\s*[:;]\s*[:;=]\s*\d+/.test(t) || /\d+\s*[:;]\s*\d+\s+\d+\s*\?/.test(t);
+      const hasAnalogy = /\d+\s*[:;\-]\s*\d+\s*[:;]\s*[:;=]\s*\d+/.test(t) || /\d+\s*[:;\-]\s*\d+\s+\d+\s*[:;\-]?\s*\?/.test(t);
       const hasPct = /\d+\s*%\s*(?:of|ka)\s*\d+|\d+\s*(?:of|ka)\s*\d+\s*%/i.test(t);
       const hasSeries = (t.match(/\d+/g) || []).length >= 4 && (/\?/.test(t) || /series|missing|next/i.test(t));
       const hasGrid = /[\|\[\]\{\}]/.test(t) && (t.match(/\d+/g) || []).length >= 7;
