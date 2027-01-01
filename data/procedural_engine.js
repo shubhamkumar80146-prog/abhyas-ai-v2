@@ -36,7 +36,113 @@ function makeUniqueOptions(correctVal, deltas, suffix = "", prefix = "") {
 }
 
 function generateMathV2(difficulty = "Medium") {
-  const kind = randInt(0, 9);
+  const poolKinds = difficulty === "Easy"
+    ? [0, 1, 2, 3, 4, 5, 7, 9]
+    : [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13];
+  const kind = pick(poolKinds);
+
+  if (kind === 10) {
+    // Train crossing a platform (classic RRB / SSC PYQ!)
+    const speedKmh = pick([36, 54, 72, 90, 108]);
+    const speedMs = (speedKmh * 5) / 18;
+    const trainLen = randInt(10, 25) * 10;
+    const platLen = randInt(15, 35) * 10;
+    const tSec = Math.round(((trainLen + platLen) / speedMs) * 10) / 10;
+    const { options, answer } = makeUniqueOptions(tSec, [-4, 4, 8, -6, 6], " sec");
+    return {
+      subject: "Mathematics",
+      difficulty,
+      source: "Dynamic Engine",
+      pyqTag: "RRB / SSC Quant PYQ",
+      en: {
+        question: `A train ${trainLen} m long running at ${speedKmh} km/h crosses a platform ${platLen} m long. How many seconds does it take?`,
+        options,
+        explanation: `Speed = ${speedKmh} × 5/18 = ${speedMs} m/s. Total distance = ${trainLen} + ${platLen} = ${trainLen + platLen} m. Time = ${trainLen + platLen} ÷ ${speedMs} = ${tSec} sec.`
+      },
+      hi: {
+        question: `${trainLen} मीटर लंबी एक ट्रेन ${speedKmh} किमी/घंटा की चाल से चलकर ${platLen} मीटर लंबे प्लेटफॉर्म को कितने सेकंड में पार करेगी?`,
+        options: options.map((o) => o.replace(" sec", " सेकंड")),
+        explanation: `चाल = ${speedKmh} × 5/18 = ${speedMs} m/s। कुल दूरी = ${trainLen} + ${platLen} = ${trainLen + platLen} मीटर। समय = ${trainLen + platLen} ÷ ${speedMs} = ${tSec} सेकंड।`
+      },
+      answer
+    };
+  }
+
+  if (kind === 11) {
+    // Successive Discount (classic SSC CGL / CHSL PYQ!)
+    const d1 = pick([10, 15, 20, 25, 30]);
+    const d2 = pick([10, 15, 20, 25]);
+    const eff = Math.round((d1 + d2 - (d1 * d2) / 100) * 100) / 100;
+    const { options, answer } = makeUniqueOptions(eff, [-5, 5, -3, 4, 2], "%");
+    return {
+      subject: "Mathematics",
+      difficulty,
+      source: "Dynamic Engine",
+      pyqTag: "SSC CGL / CHSL PYQ",
+      en: {
+        question: `Find the single equivalent discount for two successive discounts of ${d1}% and ${d2}%.`,
+        options,
+        explanation: `Effective discount = A + B − (A×B)/100 = ${d1} + ${d2} − (${d1}×${d2})/100 = ${eff}%.`
+      },
+      hi: {
+        question: `${d1}% और ${d2}% की दो क्रमिक छूटों के समतुल्य एकल छूट कितनी होगी?`,
+        options,
+        explanation: `समतुल्य छूट = A + B − (A×B)/100 = ${d1} + ${d2} − (${d1}×${d2})/100 = ${eff}%।`
+      },
+      answer
+    };
+  }
+
+  if (kind === 12) {
+    // Boat & Stream (classic RRB NTPC / IBPS PYQ!)
+    const boat = randInt(10, 22);
+    const stream = randInt(2, 6);
+    const down = boat + stream;
+    const mult = randInt(2, 5);
+    const dist = down * mult;
+    const { options, answer } = makeUniqueOptions(mult, [-1, 1, 2, -2, 3], " hrs");
+    return {
+      subject: "Mathematics",
+      difficulty,
+      source: "Dynamic Engine",
+      pyqTag: "RRB / IBPS Quant PYQ",
+      en: {
+        question: `The speed of a boat in still water is ${boat} km/h and the stream flows at ${stream} km/h. How long will it take to go ${dist} km downstream?`,
+        options,
+        explanation: `Downstream speed = ${boat} + ${stream} = ${down} km/h. Time = ${dist} ÷ ${down} = ${mult} hours.`
+      },
+      hi: {
+        question: `शांत जल में नाव की चाल ${boat} किमी/घंटा और धारा की चाल ${stream} किमी/घंटा है। धारा के अनुकूल ${dist} किमी जाने में कितना समय लगेगा?`,
+        options: options.map((o) => o.replace(" hrs", " घंटे")),
+        explanation: `धारा के अनुकूल चाल = ${boat} + ${stream} = ${down} किमी/घंटा। समय = ${dist} ÷ ${down} = ${mult} घंटे।`
+      },
+      answer
+    };
+  }
+
+  if (kind === 13) {
+    // Algebra x³ + 1/x³ (classic SSC CGL Tier-1/2 PYQ!)
+    const n = randInt(3, 8);
+    const ans = n * n * n - 3 * n;
+    const { options, answer } = makeUniqueOptions(ans, [-6, 6, 3 * n, -3 * n, 9]);
+    return {
+      subject: "Mathematics",
+      difficulty: "Hard",
+      source: "Dynamic Engine",
+      pyqTag: "SSC CGL Algebra PYQ",
+      en: {
+        question: `If x + 1/x = ${n}, then what is the value of x³ + 1/x³?`,
+        options,
+        explanation: `Identity: x³ + 1/x³ = n³ − 3n = (${n})³ − 3(${n}) = ${n * n * n} − ${3 * n} = ${ans}.`
+      },
+      hi: {
+        question: `यदि x + 1/x = ${n} हो, तो x³ + 1/x³ का मान कितना होगा?`,
+        options,
+        explanation: `सूत्र: x³ + 1/x³ = n³ − 3n = ${n * n * n} − ${3 * n} = ${ans}।`
+      },
+      answer
+    };
+  }
 
   if (kind === 0) {
     // Percentage
@@ -275,7 +381,79 @@ function generateMathV2(difficulty = "Medium") {
 }
 
 function generateReasoningV2(difficulty = "Medium") {
-  const kind = randInt(0, 5);
+  const kind = randInt(0, 8);
+
+  if (kind === 6) {
+    // Digit-square concatenation analogy (classic SSC / RRB PYQ!)
+    const d1 = randInt(2, 6), d2 = randInt(2, 6);
+    const e1 = randInt(2, 6), e2 = randInt(2, 6);
+    if (d1 === e1 && d2 === e2) {
+      const f = (d1 + 1) > 6 ? 2 : d1 + 1;
+      const A = d1 * 10 + d2, B = Number(`${d1 * d1}${d2 * d2}`);
+      const C = f * 10 + e2, ans = Number(`${f * f}${e2 * e2}`);
+      const { options, answer } = makeUniqueOptions(ans, [-12, 12, 24, -20, 30]);
+      return {
+        subject: "Reasoning", difficulty, source: "Dynamic Engine", pyqTag: "SSC / RRB Analogy PYQ",
+        en: { question: `Select the related number: ${A} : ${B} :: ${C} : ?`, options, explanation: `Each digit is squared and joined: ${d1}²=${d1 * d1}, ${d2}²=${d2 * d2} → ${B}. Similarly ${f}²=${f * f}, ${e2}²=${e2 * e2} → ${ans}.` },
+        hi: { question: `संबंधित संख्या चुनिए: ${A} : ${B} :: ${C} : ?`, options, explanation: `प्रत्येक अंक का वर्ग करके जोड़ें: ${d1}²=${d1 * d1}, ${d2}²=${d2 * d2} → ${B}। इसी तरह ${f}²=${f * f}, ${e2}²=${e2 * e2} → ${ans}।` },
+        answer
+      };
+    }
+    const A = d1 * 10 + d2, B = Number(`${d1 * d1}${d2 * d2}`);
+    const C = e1 * 10 + e2, ans = Number(`${e1 * e1}${e2 * e2}`);
+    const { options, answer } = makeUniqueOptions(ans, [-12, 12, 24, -20, 30]);
+    return {
+      subject: "Reasoning", difficulty, source: "Dynamic Engine", pyqTag: "SSC / RRB Analogy PYQ",
+      en: { question: `Select the related number: ${A} : ${B} :: ${C} : ?`, options, explanation: `Each digit is squared and joined: ${d1}²=${d1 * d1}, ${d2}²=${d2 * d2} → ${B}. Similarly ${e1}²=${e1 * e1}, ${e2}²=${e2 * e2} → ${ans}.` },
+      hi: { question: `संबंधित संख्या चुनिए: ${A} : ${B} :: ${C} : ?`, options, explanation: `प्रत्येक अंक का वर्ग करके जोड़ें: ${d1}²=${d1 * d1}, ${d2}²=${d2 * d2} → ${B}। इसी तरह ${e1}²=${e1 * e1}, ${e2}²=${e2 * e2} → ${ans}।` },
+      answer
+    };
+  }
+
+  if (kind === 7) {
+    // 3x3 Missing Number Matrix (r1² - r2² column rule, classic SSC/RRB PYQ!)
+    const r1 = [randInt(7, 13), randInt(8, 14), randInt(6, 12)];
+    const r2 = [randInt(2, 6), randInt(2, 7), randInt(2, 5)];
+    const c1 = r1[0] * r1[0] - r2[0] * r2[0];
+    const c2 = r1[1] * r1[1] - r2[1] * r2[1];
+    const ans = r1[2] * r1[2] - r2[2] * r2[2];
+    const { options, answer } = makeUniqueOptions(ans, [-8, 8, 12, -10, 15]);
+    const gridTxt = `${r1[0]} | ${r1[1]} | ${r1[2]}\n${r2[0]} | ${r2[1]} | ${r2[2]}\n${c1} | ${c2} | ?`;
+    return {
+      subject: "Reasoning", difficulty: "Hard", source: "Dynamic Engine", pyqTag: "SSC / RRB Matrix PYQ",
+      en: {
+        question: `Find the missing number in the matrix:\n${gridTxt}`,
+        options,
+        explanation: `Column rule (Row1² − Row2²): ${r1[0]}²−${r2[0]}²=${c1}, ${r1[1]}²−${r2[1]}²=${c2}, so ${r1[2]}²−${r2[2]}² = ${ans}.`
+      },
+      hi: {
+        question: `मैट्रिक्स में लुप्त संख्या ज्ञात कीजिए:\n${gridTxt}`,
+        options,
+        explanation: `स्तंभ नियम (Row1² − Row2²): ${r1[0]}²−${r2[0]}²=${c1}, ${r1[1]}²−${r2[1]}²=${c2}, अतः ${r1[2]}²−${r2[2]}² = ${ans}।`
+      },
+      answer
+    };
+  }
+
+  if (kind === 8) {
+    // Direction + Pythagoras triplet distance (classic SSC/RRB/Police PYQ!)
+    const [a, b, c] = pick([[3, 4, 5], [6, 8, 10], [5, 12, 13], [8, 15, 17], [9, 12, 15]]);
+    const { options, answer } = makeUniqueOptions(c, [-2, 2, 4, -1, 3], " km");
+    return {
+      subject: "Reasoning", difficulty, source: "Dynamic Engine", pyqTag: "SSC / Police Direction PYQ",
+      en: {
+        question: `A person walks ${a} km North, then turns right and walks ${b} km East. What is the shortest distance from the starting point?`,
+        options,
+        explanation: `By Pythagoras theorem: √(${a}² + ${b}²) = √(${a * a + b * b}) = ${c} km.`
+      },
+      hi: {
+        question: `एक व्यक्ति उत्तर दिशा में ${a} किमी चलता है, फिर दाएँ मुड़कर पूर्व दिशा में ${b} किमी चलता है। प्रारंभिक बिंदु से न्यूनतम दूरी कितनी है?`,
+        options: options.map((o) => o.replace(" km", " किमी")),
+        explanation: `पाइथागोरस प्रमेय से: √(${a}² + ${b}²) = √(${a * a + b * b}) = ${c} किमी।`
+      },
+      answer
+    };
+  }
 
   if (kind === 0) {
     // Arithmetic / Increasing diff series

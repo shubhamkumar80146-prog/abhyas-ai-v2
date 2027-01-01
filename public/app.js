@@ -90,6 +90,8 @@
   // ==================== VERCEL SERVERLESS PER-STUDENT STORAGE ADAPTER ====================
   const CS = {
     SEEN: "abhyas_v_seen",
+    SEEN_EXAM: "abhyas_v_seen_exam",
+    SEEN_NOTES: "abhyas_v_seen_notes",
     HISTORY: "abhyas_v_history",
     BOOKMARKS: "abhyas_v_bookmarks",
     DOUBTS: "abhyas_v_doubts",
@@ -154,7 +156,7 @@
 
     // On Vercel serverless mode, serve per-student data privately from localStorage
     if (state.clientStorage) {
-      if (path === "/api/seen/reset" && method === "POST") { lsDel(CS.SEEN); return { ok: true }; }
+      if (path === "/api/seen/reset" && method === "POST") { lsDel(CS.SEEN); lsDel(CS.SEEN_EXAM); lsDel(CS.SEEN_NOTES); return { ok: true }; }
       if (path === "/api/history" && method === "GET") return buildLocalHistorySummary();
       if (path === "/api/history" && method === "DELETE") { lsDel(CS.HISTORY); return { ok: true }; }
       const hm = path.match(/^\/api\/history\/(\d+)$/);
@@ -200,9 +202,19 @@
         if (method === "GET") return { prefs: { theme: lsGet(KEYS.THEME, "warm"), fontSize: lsGet(KEYS.FONT_SIZE, "md") } };
         return { ok: true };
       }
-      if ((path === "/api/generate" || path === "/api/notes") && method === "POST") {
-        body = { ...(body || {}), excludeHashes: lsGet(CS.SEEN, []) };
+      if (path === "/api/generate" && method === "POST") {
+        body = { ...(body || {}), excludeHashes: lsGet(CS.SEEN_EXAM, lsGet(CS.SEEN, [])) };
       }
+      if (path === "/api/notes" && method === "POST") {
+        body = { ...(body || {}), excludeHashes: lsGet(CS.SEEN_NOTES, []) };
+      }
+    }
+    // Also attach seen hashes EVEN IF /api/health hasn't resolved yet (eliminates reload race repeats!)
+    if (path === "/api/generate" && method === "POST" && !body?.excludeHashes) {
+      body = { ...(body || {}), excludeHashes: lsGet(CS.SEEN_EXAM, lsGet(CS.SEEN, [])) };
+    }
+    if (path === "/api/notes" && method === "POST" && !body?.excludeHashes) {
+      body = { ...(body || {}), excludeHashes: lsGet(CS.SEEN_NOTES, []) };
     }
 
     const controller = new AbortController();
@@ -230,16 +242,16 @@
       if (path === "/api/health" && data && data.storage === "client") {
         state.clientStorage = true;
       }
-      // Track seen hashes per student on Vercel (mock tests + study notes flashcards)
-      if (state.clientStorage && path === "/api/generate" && Array.isArray(data?.questions)) {
-        const seen = new Set(lsGet(CS.SEEN, []));
+      // ALWAYS persist seen hashes into separate exam & notes pools (cap 5000, zero reload race!)
+      if (path === "/api/generate" && Array.isArray(data?.questions)) {
+        const seen = new Set(lsGet(CS.SEEN_EXAM, lsGet(CS.SEEN, [])));
         data.questions.forEach((q) => { if (q && q.hash) seen.add(q.hash); });
-        lsSet(CS.SEEN, Array.from(seen).slice(-2500));
+        lsSet(CS.SEEN_EXAM, Array.from(seen).slice(-5000));
       }
-      if (state.clientStorage && path === "/api/notes" && Array.isArray(data?.flashcards)) {
-        const seen = new Set(lsGet(CS.SEEN, []));
+      if (path === "/api/notes" && Array.isArray(data?.flashcards)) {
+        const seen = new Set(lsGet(CS.SEEN_NOTES, []));
         data.flashcards.forEach((f) => { if (f && f.hash) seen.add(f.hash); });
-        lsSet(CS.SEEN, Array.from(seen).slice(-2500));
+        lsSet(CS.SEEN_NOTES, Array.from(seen).slice(-5000));
       }
       // Save server-graded attempt locally on Vercel
       if (state.clientStorage && path === "/api/submit" && data?.record) {
@@ -731,9 +743,10 @@
     const subjLabel = activeSec && sections.length > 1
       ? `${activeSec.subject} • Q${idx - activeSec.start + 1}/${activeSec.count}`
       : (q.subject || ex.subject);
+    const fullTag = q.pyqTag ? `${subjLabel} • ${q.pyqTag}` : subjLabel;
 
     $("examSourceTag").textContent = `${ex.source} • ${ex.exam}`;
-    $("questionSubjectTag").textContent = subjLabel;
+    $("questionSubjectTag").textContent = fullTag;
     $("examMetaText").textContent = `Question ${idx + 1} of ${ex.questions.length}`;
     $("examMarksTag").textContent = ex.negativeMarking > 0 ? `+1 / −${ex.negativeMarking}` : "+1 / 0";
     $("questionText").textContent = localized.question;
@@ -2795,6 +2808,15 @@
     border-radius: 0;
     box-shadow: none;
   }
+  .notes-sec-block { border: 1px solid #DDD6C9; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; background: #FCFBF8; page-break-inside: auto; }
+  .notes-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; margin-bottom: 8px; border-bottom: 2px solid #1E3F35; break-after: avoid; page-break-after: avoid; }
+  .notes-sec-title { margin: 0; font-size: 14px; font-weight: 800; color: #1E3F35; }
+  .notes-sec-count { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #EFEAE0; color: #4A5751; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .notes-sec-sub { margin: 8px 0 5px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #5E6C65; break-after: avoid; page-break-after: avoid; }
+  .fc-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 5px; }
+  .pyq-pill { display: inline-block; font-size: 9.5px; font-weight: 800; padding: 1.5px 7px; border-radius: 99px; background: #FBF3DF; color: #8A6514; border: 1px solid #E3C982; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .notes-points { margin: 0 0 8px; padding-left: 18px; }
+  .notes-points li { margin-bottom: 4px; font-size: 12px; line-height: 1.45; break-inside: avoid; }
 </style>
 </head>
 <body${forPdf ? ' class="pdf-mode"' : ""}>
@@ -2814,7 +2836,7 @@
     </header>
     ${clone.innerHTML}
     <footer class="print-foot">
-      <span>Abhyas AI v2.4.0</span>
+      <span>Abhyas AI v3.0.0</span>
       <span>Designed &amp; Developed by <strong>Shubham Sharma</strong></span>
     </footer>
   </main>
@@ -2953,58 +2975,141 @@
         const res = await api("/api/notes", { method: "POST", body: payload, timeoutMs: 24000 });
         if (!res || !Array.isArray(res.keyPoints)) throw new Error("Invalid notes response");
 
-        $("notesSourceTag").textContent = res.source || "Verified VVI Notes";
+        $("notesSourceTag").textContent = res.source || "PYQ Verified Notes";
         $("notesOutputTitle").textContent = res.title || `${res.subject} Notes`;
-        $("notesOutputMeta").textContent = `${res.exam} • ${res.language} • Generated: ${res.generatedAt}`;
+        $("notesOutputMeta").textContent = `${res.exam} • ${res.language} • ${res.questionCount || (res.flashcards || []).length} Q&A • ${res.generatedAt}`;
 
         const ul = $("notesKeyPoints");
-        ul.innerHTML = "";
-        res.keyPoints.forEach((pt) => {
-          const li = document.createElement("li");
-          li.textContent = pt;
-          ul.appendChild(li);
-        });
-
+        const kpSection = ul.closest(".notes-section");
         const fcWrap = $("notesCardsWrap");
         const fcBox = $("notesFlashcards");
+        ul.innerHTML = "";
         fcBox.innerHTML = "";
-        if (Array.isArray(res.flashcards) && res.flashcards.length > 0) {
-          res.flashcards.forEach((f, idx) => {
-            const card = document.createElement("div");
-            card.className = "flashcard";
-            const q = document.createElement("div");
-            q.className = "fc-q";
-            q.textContent = `Q${idx + 1}. ${f.question}`;
-            const a = document.createElement("div");
-            a.className = "fc-a";
-            a.textContent = `Ans: ${f.answer}`;
-            const e = document.createElement("div");
-            e.className = "fc-e";
-            e.textContent = f.explanation || "";
-            card.appendChild(q);
-            card.appendChild(a);
-            card.appendChild(e);
-            fcBox.appendChild(card);
+
+        const makeFlashcardEl = (f, num) => {
+          const card = document.createElement("div");
+          card.className = "flashcard";
+          if (f.pyqTag || f.difficulty) {
+            const meta = document.createElement("div");
+            meta.className = "fc-meta";
+            if (f.pyqTag) {
+              const p = document.createElement("span");
+              p.className = "pyq-pill";
+              p.textContent = f.pyqTag;
+              meta.appendChild(p);
+            }
+            if (f.difficulty) {
+              const d = document.createElement("span");
+              d.className = "tag-pill";
+              d.textContent = f.difficulty;
+              meta.appendChild(d);
+            }
+            card.appendChild(meta);
+          }
+          const q = document.createElement("div");
+          q.className = "fc-q";
+          q.textContent = `Q${num}. ${f.question}`;
+          const a = document.createElement("div");
+          a.className = "fc-a";
+          a.textContent = `Ans: ${f.answer}`;
+          const e = document.createElement("div");
+          e.className = "fc-e";
+          e.textContent = f.explanation || "";
+          card.appendChild(q);
+          card.appendChild(a);
+          card.appendChild(e);
+          return card;
+        };
+
+        if (Array.isArray(res.sections) && res.sections.length > 0) {
+          // Subject-wise clean layout (ZERO mixing across subjects!)
+          if (kpSection) kpSection.classList.add("hidden");
+          const fcTitle = fcWrap.querySelector(".section-mini-title");
+          if (fcTitle) fcTitle.textContent = `Subject-Wise VVI & PYQ Notes (${res.sections.length} Sections)`;
+          let qCounter = 1;
+          const textParts = [`${res.title}\n${res.exam} | ${res.language} | ${res.generatedAt}\n${"=".repeat(50)}`];
+
+          res.sections.forEach((sec, sIdx) => {
+            const block = document.createElement("div");
+            block.className = "notes-sec-block";
+
+            const head = document.createElement("div");
+            head.className = "notes-sec-head";
+            const hTitle = document.createElement("h4");
+            hTitle.className = "notes-sec-title";
+            hTitle.textContent = `${sIdx + 1}. ${sec.title || sec.subject}`;
+            const cnt = document.createElement("span");
+            cnt.className = "notes-sec-count";
+            cnt.textContent = `${(sec.flashcards || []).length} Q`;
+            head.appendChild(hTitle);
+            head.appendChild(cnt);
+            block.appendChild(head);
+
+            textParts.push(`\n\n### ${sIdx + 1}. ${sec.title || sec.subject}`);
+
+            if (Array.isArray(sec.keyPoints) && sec.keyPoints.length > 0) {
+              const sub1 = document.createElement("div");
+              sub1.className = "notes-sec-sub";
+              sub1.textContent = "Key Exam Points & Formulas";
+              block.appendChild(sub1);
+              const sul = document.createElement("ul");
+              sul.className = "notes-points";
+              sec.keyPoints.forEach((pt) => {
+                const li = document.createElement("li");
+                li.textContent = pt;
+                sul.appendChild(li);
+                textParts.push(`• ${pt}`);
+              });
+              block.appendChild(sul);
+            }
+
+            if (Array.isArray(sec.flashcards) && sec.flashcards.length > 0) {
+              const sub2 = document.createElement("div");
+              sub2.className = "notes-sec-sub";
+              sub2.textContent = "Previous-Year Level Q&A";
+              block.appendChild(sub2);
+              sec.flashcards.forEach((f) => {
+                block.appendChild(makeFlashcardEl(f, qCounter));
+                textParts.push(`Q${qCounter}${f.pyqTag ? ` [${f.pyqTag}]` : ""}. ${f.question}\nAns: ${f.answer}\nNote: ${f.explanation}`);
+                qCounter++;
+              });
+            }
+            fcBox.appendChild(block);
           });
           fcWrap.classList.remove("hidden");
+          textParts.push("\n-- Abhyas AI (Designed & Developed by Shubham Sharma)");
+          lastNotesText = textParts.join("\n");
         } else {
-          fcWrap.classList.add("hidden");
+          // Single-subject fallback (e.g. from Weak Area Coach button)
+          if (kpSection) kpSection.classList.remove("hidden");
+          const fcTitle = fcWrap.querySelector(".section-mini-title");
+          if (fcTitle) fcTitle.textContent = "VVI Quick-Revision Flashcards";
+          res.keyPoints.forEach((pt) => {
+            const li = document.createElement("li");
+            li.textContent = pt;
+            ul.appendChild(li);
+          });
+          if (Array.isArray(res.flashcards) && res.flashcards.length > 0) {
+            res.flashcards.forEach((f, idx) => fcBox.appendChild(makeFlashcardEl(f, idx + 1)));
+            fcWrap.classList.remove("hidden");
+          } else {
+            fcWrap.classList.add("hidden");
+          }
+          lastNotesText =
+            `${res.title}\n${res.exam} | ${res.language} | ${res.generatedAt}\n` +
+            `${"=".repeat(50)}\n\nKEY POINTS & FORMULAS:\n` +
+            res.keyPoints.map((p, i) => `${i + 1}. ${p}`).join("\n\n") +
+            (Array.isArray(res.flashcards) && res.flashcards.length > 0
+              ? "\n\nVVI FLASHCARDS:\n" + res.flashcards.map((f, i) => `Q${i + 1}. ${f.question}\nAns: ${f.answer}\nNote: ${f.explanation}`).join("\n\n")
+              : "") +
+            "\n\n-- Abhyas AI (Designed & Developed by Shubham Sharma)";
         }
-
-        lastNotesText =
-          `${res.title}\n${res.exam} | ${res.language} | ${res.generatedAt}\n` +
-          `${"=".repeat(50)}\n\nKEY POINTS & FORMULAS:\n` +
-          res.keyPoints.map((p, i) => `${i + 1}. ${p}`).join("\n\n") +
-          (Array.isArray(res.flashcards) && res.flashcards.length > 0
-            ? "\n\nVVI FLASHCARDS:\n" + res.flashcards.map((f, i) => `Q${i + 1}. ${f.question}\nAns: ${f.answer}\nNote: ${f.explanation}`).join("\n\n")
-            : "") +
-          "\n\n-- Abhyas AI (Designed & Developed by Shubham Sharma)";
 
         $("notesOutputCard").classList.remove("hidden");
         window.requestAnimationFrame(() => {
           $("notesOutputCard").scrollIntoView({ behavior: "smooth", block: "start" });
         });
-        toast(`VVI Notes ready! (${res.keyPoints.length} points + ${(res.flashcards || []).length} cards)`);
+        toast(`PYQ Notes ready! (${(res.sections || []).length ? `${res.sections.length} sections, ` : ""}${(res.flashcards || []).length} Q&A)`);
       } catch (err) {
         toast("Notes generate nahi ho sake: " + err.message, true);
       } finally {

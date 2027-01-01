@@ -2,6 +2,7 @@
 
 const crypto = require("crypto");
 
+let PYQ_BANK = [];
 let SEED_QUESTIONS = [];
 let EXTRA_VVI_QUESTIONS = [];
 let EXPANDED_VVI_QUESTIONS = [];
@@ -14,6 +15,7 @@ let generateStudyNotes = () => ({ keyPoints: [], flashcards: [] });
 let INIT_ERROR = null;
 
 try {
+  ({ PYQ_BANK } = require("../data/pyq_bank"));
   ({ SEED_QUESTIONS } = require("../data/seed_questions"));
   ({ EXTRA_VVI_QUESTIONS } = require("../data/extra_vvi_questions"));
   ({ EXPANDED_VVI_QUESTIONS } = require("../data/vvi_expanded_bank"));
@@ -38,7 +40,8 @@ const BANK_ITEMS = [];
 const BANK_HASHES = new Set();
 const BANK_BY_ID = new Map();
 
-[...SEED_QUESTIONS, ...EXTRA_VVI_QUESTIONS, ...EXPANDED_VVI_QUESTIONS].forEach((q) => {
+// PYQ_BANK goes FIRST so competition-grade exam questions always take priority over generic entries
+[...PYQ_BANK, ...SEED_QUESTIONS, ...EXTRA_VVI_QUESTIONS, ...EXPANDED_VVI_QUESTIONS].forEach((q) => {
   const hash = questionHash(q.en.question);
   if (BANK_HASHES.has(hash)) return;
   BANK_HASHES.add(hash);
@@ -49,7 +52,8 @@ const BANK_BY_ID = new Map();
     subject: q.subject,
     difficulty: q.difficulty || "Medium",
     examTags: q.examTags || "",
-    source: "Verified VVI Bank",
+    pyqTag: q.pyqTag || "",
+    source: q.pyqTag ? "PYQ Level Bank" : "Verified VVI Bank",
     en: q.en,
     hi: q.hi,
     answer: q.answer
@@ -65,6 +69,7 @@ const BANK_ROWS = BANK_ITEMS.map((item) => ({
   subject: item.subject,
   difficulty: item.difficulty,
   exam_tags: item.examTags,
+  pyq_tag: item.pyqTag,
   q_en: item.en.question,
   q_hi: item.hi.question,
   opts_en: JSON.stringify(item.en.options),
@@ -217,6 +222,7 @@ function formatQuestionForLanguage(item, language) {
     hash: item.hash || questionHash(en.question),
     subject: item.subject || "General Knowledge",
     difficulty: item.difficulty || "Medium",
+    pyqTag: item.pyqTag || "",
     question,
     options,
     answer: item.answer,
@@ -316,7 +322,7 @@ function getExamProfile(examName) {
 
 function selectQuestions(params, excludeHashes = []) {
   const { exam, subject, difficulty, count } = params;
-  const globalSeen = new Set(Array.isArray(excludeHashes) ? excludeHashes.slice(-2500) : []);
+  const globalSeen = new Set(Array.isArray(excludeHashes) ? excludeHashes.slice(-5000) : []);
   const pickedHashes = new Set();
   const picked = [];
   let poolCycled = false;
@@ -355,12 +361,26 @@ function selectQuestions(params, excludeHashes = []) {
 
   const getRankedPool = (subjName, includeSeen = false) => {
     const base = BANK_ITEMS.filter((r) => r.subject === subjName && (includeSeen || !globalSeen.has(r.hash)));
-    const exact = shuffle(base.filter((r) => matchDiff(r) && matchExamExact(r)));
-    const fam = shuffle(base.filter((r) => matchDiff(r) && !matchExamExact(r) && matchExamFamily(r)));
-    const examAnyDiff = shuffle(base.filter((r) => !matchDiff(r) && (matchExamExact(r) || matchExamFamily(r))));
-    const diffOnly = shuffle(base.filter((r) => matchDiff(r) && !matchExamExact(r) && !matchExamFamily(r)));
-    const rest = shuffle(base.filter((r) => !matchDiff(r) && !matchExamExact(r) && !matchExamFamily(r)));
-    return [...exact, ...fam, ...examAnyDiff, ...diffOnly, ...rest];
+    const isEasyReq = difficulty === "Easy";
+    const isHighLevel = (r) => r.difficulty === "Medium" || r.difficulty === "Hard";
+    const isPyq = (r) => Boolean(r.pyqTag);
+
+    if (isEasyReq) {
+      const exact = shuffle(base.filter((r) => matchDiff(r) && matchExamExact(r)));
+      const fam = shuffle(base.filter((r) => matchDiff(r) && !matchExamExact(r) && matchExamFamily(r)));
+      const rest = shuffle(base.filter((r) => !matchDiff(r)));
+      return [...exact, ...fam, ...rest];
+    }
+    // For Medium / Hard competitive exams: NEVER send Easy 10th-level textbook Qs ahead of PYQ / Medium / Hard!
+    const pyqExact = shuffle(base.filter((r) => isPyq(r) && matchExamExact(r)));
+    const pyqFam = shuffle(base.filter((r) => isPyq(r) && !matchExamExact(r) && matchExamFamily(r)));
+    const exactMatchDiff = shuffle(base.filter((r) => !isPyq(r) && matchDiff(r) && matchExamExact(r)));
+    const exactOtherHigh = shuffle(base.filter((r) => !isPyq(r) && !matchDiff(r) && isHighLevel(r) && matchExamExact(r)));
+    const famHigh = shuffle(base.filter((r) => !isPyq(r) && isHighLevel(r) && !matchExamExact(r) && matchExamFamily(r)));
+    const otherHigh = shuffle(base.filter((r) => !isPyq(r) && isHighLevel(r) && !matchExamExact(r) && !matchExamFamily(r)));
+    const pyqOther = shuffle(base.filter((r) => isPyq(r) && !matchExamExact(r) && !matchExamFamily(r)));
+    const easyFallback = shuffle(base.filter((r) => !isPyq(r) && r.difficulty === "Easy"));
+    return [...pyqExact, ...pyqFam, ...exactMatchDiff, ...exactOtherHigh, ...famHigh, ...pyqOther, ...otherHigh, ...easyFallback];
   };
 
   const pickSectioned = (orderedSubjects, perSectionTarget) => {
@@ -569,7 +589,7 @@ module.exports = async function handler(req, res) {
       return sendJSON(res, 200, {
         status: "ok",
         app: "Abhyas AI",
-        version: "2.4.0",
+        version: "3.0.0",
         runtime: "vercel-serverless",
         storage: "client",
         questionsInBank: BANK_ITEMS.length,
@@ -701,7 +721,7 @@ module.exports = async function handler(req, res) {
       const topic = String(body.topic || "").trim().slice(0, 120);
       const language = ["Bilingual", "Hindi", "English"].includes(body.language) ? body.language : "Bilingual";
       const questionCount = Math.min(30, Math.max(5, parseInt(body.questionCount, 10) || 10));
-      const excludeHashes = Array.isArray(body.excludeHashes) ? body.excludeHashes.slice(-2500) : [];
+      const excludeHashes = Array.isArray(body.excludeHashes) ? body.excludeHashes.slice(-5000) : [];
 
       if (getAIProvider()) {
         const prompt = isExamAll
@@ -729,6 +749,21 @@ module.exports = async function handler(req, res) {
         const pickedHashes = new Set();
         const flashcards = [];
         const keyPoints = [];
+        const sections = [];
+
+        const SUBJ_HI = {
+          "Indian Polity": "भारतीय राजव्यवस्था",
+          "History": "भारतीय इतिहास",
+          "Geography": "भूगोल",
+          "Economy": "अर्थव्यवस्था एवं बैंकिंग",
+          "Current Affairs & Static GK": "समसामयिकी एवं स्टैटिक GK",
+          "General Science": "सामान्य विज्ञान",
+          "Mathematics": "गणित",
+          "Reasoning": "रीजनिंग",
+          "Computer Awareness": "कंप्यूटर जागरूकता",
+          "English Language": "अंग्रेजी भाषा",
+          "Hindi Grammar": "हिन्दी व्याकरण"
+        };
 
         const fmtAns = (hiOpt, enOpt) => {
           const h = String(hiOpt || "").trim();
@@ -741,96 +776,118 @@ module.exports = async function handler(req, res) {
           return `${h} / ${e}`;
         };
 
-        // Collect 2 top key points per core subject for a complete, crisp exam revision sheet
-        coreSubjects.forEach((subj) => {
-          const notePack = generateStudyNotes({ exam, subject: subj, topic: "", language, questionCount: perSubj, excludeHashes: Array.from(seenSet), dbRows: BANK_ROWS });
-          if (Array.isArray(notePack.keyPoints)) {
-            notePack.keyPoints.slice(0, 2).forEach((pt) => {
-              keyPoints.push(`[${subj}] ${pt}`);
-            });
-          }
-        });
-
-        // Pick balanced, zero-repeat flashcards strictly across this exam's core syllabus subjects
         const examLow = exam.toLowerCase();
+        const isHigh = (r) => r.difficulty === "Medium" || r.difficulty === "Hard";
+        const isPyq = (r) => Boolean(r.pyq_tag);
+
         coreSubjects.forEach((subj, idx) => {
           const target = idx === coreSubjects.length - 1 ? Math.max(perSubj, questionCount - flashcards.length) : perSubj;
+          const notePack = generateStudyNotes({ exam, subject: subj, topic: "", language, questionCount: target, excludeHashes: Array.from(seenSet), dbRows: BANK_ROWS });
+          const secKeyPoints = Array.isArray(notePack.keyPoints) ? notePack.keyPoints.slice(0, 3) : [];
+          secKeyPoints.forEach((pt) => keyPoints.push(`[${subj}] ${pt}`));
+
           const subjRows = BANK_ROWS.filter((r) => r.subject === subj);
-          const unseenExact = shuffle(subjRows.filter((r) => !seenSet.has(r.hash) && !pickedHashes.has(r.hash) && String(r.exam_tags || "").toLowerCase().includes(examLow)));
-          const unseenRest = shuffle(subjRows.filter((r) => !seenSet.has(r.hash) && !pickedHashes.has(r.hash) && !String(r.exam_tags || "").toLowerCase().includes(examLow)));
-          const seenFallback = shuffle(subjRows.filter((r) => seenSet.has(r.hash) && !pickedHashes.has(r.hash)));
-          let taken = 0;
-          for (const r of [...unseenExact, ...unseenRest, ...seenFallback]) {
-            if (taken >= target || flashcards.length >= questionCount) break;
+          const rankedUnseen = [
+            ...shuffle(subjRows.filter((r) => !seenSet.has(r.hash) && !pickedHashes.has(r.hash) && isPyq(r) && String(r.exam_tags || "").toLowerCase().includes(examLow))),
+            ...shuffle(subjRows.filter((r) => !seenSet.has(r.hash) && !pickedHashes.has(r.hash) && isPyq(r) && !String(r.exam_tags || "").toLowerCase().includes(examLow))),
+            ...shuffle(subjRows.filter((r) => !seenSet.has(r.hash) && !pickedHashes.has(r.hash) && !isPyq(r) && isHigh(r) && String(r.exam_tags || "").toLowerCase().includes(examLow))),
+            ...shuffle(subjRows.filter((r) => !seenSet.has(r.hash) && !pickedHashes.has(r.hash) && !isPyq(r) && isHigh(r))),
+            ...shuffle(subjRows.filter((r) => !seenSet.has(r.hash) && !pickedHashes.has(r.hash) && r.difficulty === "Easy"))
+          ];
+          const rankedFallback = [
+            ...shuffle(subjRows.filter((r) => seenSet.has(r.hash) && !pickedHashes.has(r.hash) && (isPyq(r) || isHigh(r)))),
+            ...shuffle(subjRows.filter((r) => seenSet.has(r.hash) && !pickedHashes.has(r.hash)))
+          ];
+
+          const secCards = [];
+          for (const r of [...rankedUnseen, ...rankedFallback]) {
+            if (secCards.length >= target || flashcards.length >= questionCount) break;
             if (r.hash && pickedHashes.has(r.hash)) continue;
             if (r.hash) pickedHashes.add(r.hash);
             let oEn = [], oHi = [];
             try { oEn = JSON.parse(r.opts_en); } catch {}
             try { oHi = JSON.parse(r.opts_hi); } catch {}
-            flashcards.push({
+            const card = {
               hash: r.hash || null,
               subject: r.subject,
               difficulty: r.difficulty,
+              pyqTag: r.pyq_tag || "",
               question: language === "Hindi" ? r.q_hi : language === "English" ? r.q_en : `${r.q_hi}\n${r.q_en}`,
               answer: language === "Hindi" ? (oHi[r.answer] || oEn[r.answer]) : language === "English" ? oEn[r.answer] : fmtAns(oHi[r.answer], oEn[r.answer]),
               explanation: language === "Hindi" ? r.exp_hi : language === "English" ? r.exp_en : `${r.exp_hi}\n${r.exp_en}`
-            });
-            taken++;
+            };
+            secCards.push(card);
+            flashcards.push(card);
           }
-          // Top up Math / Reasoning dynamically if short
+
+          // Top up Math / Reasoning dynamically with PYQ-level problems
           let safety = 0;
-          while (taken < target && flashcards.length < questionCount && (subj === "Mathematics" || subj === "Reasoning") && safety < 50) {
+          while (secCards.length < target && flashcards.length < questionCount && (subj === "Mathematics" || subj === "Reasoning") && safety < 50) {
             safety++;
             const gen = subj === "Mathematics" ? generateMathV2("Medium") : generateReasoningV2("Medium");
             if (!gen || !gen.en || !gen.hi) continue;
             const h = questionHash(gen.en.question);
             if (seenSet.has(h) || pickedHashes.has(h)) continue;
             pickedHashes.add(h);
-            flashcards.push({
+            const card = {
               hash: h,
               subject: subj,
               difficulty: gen.difficulty || "Medium",
+              pyqTag: gen.pyqTag || "PYQ Pattern",
               question: language === "Hindi" ? gen.hi.question : language === "English" ? gen.en.question : `${gen.hi.question}\n${gen.en.question}`,
               answer: language === "Hindi" ? gen.hi.options[gen.answer] : language === "English" ? gen.en.options[gen.answer] : fmtAns(gen.hi.options[gen.answer], gen.en.options[gen.answer]),
               explanation: language === "Hindi" ? gen.hi.explanation : language === "English" ? gen.en.explanation : `${gen.hi.explanation}\n${gen.en.explanation}`
-            });
-            taken++;
+            };
+            secCards.push(card);
+            flashcards.push(card);
           }
+
+          sections.push({
+            subject: subj,
+            title: language === "English" ? subj : `${subj} (${SUBJ_HI[subj] || subj})`,
+            keyPoints: secKeyPoints,
+            flashcards: secCards
+          });
         });
 
-        // Final top-up across core subjects if any slot remains
+        // Final top-up across core subjects if any slot remains (placed into matching subject section!)
         if (flashcards.length < questionCount) {
-          const extraRows = shuffle(BANK_ROWS.filter((r) => coreSubjects.includes(r.subject) && !pickedHashes.has(r.hash)));
+          const extraRows = shuffle(BANK_ROWS.filter((r) => coreSubjects.includes(r.subject) && !pickedHashes.has(r.hash) && (isPyq(r) || isHigh(r))));
           for (const r of extraRows) {
             if (flashcards.length >= questionCount) break;
             if (r.hash) pickedHashes.add(r.hash);
             let oEn = [], oHi = [];
             try { oEn = JSON.parse(r.opts_en); } catch {}
             try { oHi = JSON.parse(r.opts_hi); } catch {}
-            flashcards.push({
+            const card = {
               hash: r.hash || null,
               subject: r.subject,
               difficulty: r.difficulty,
+              pyqTag: r.pyq_tag || "",
               question: language === "Hindi" ? r.q_hi : language === "English" ? r.q_en : `${r.q_hi}\n${r.q_en}`,
               answer: language === "Hindi" ? (oHi[r.answer] || oEn[r.answer]) : language === "English" ? oEn[r.answer] : fmtAns(oHi[r.answer], oEn[r.answer]),
               explanation: language === "Hindi" ? r.exp_hi : language === "English" ? r.exp_en : `${r.exp_hi}\n${r.exp_en}`
-            });
+            };
+            flashcards.push(card);
+            const targetSec = sections.find((s) => s.subject === r.subject);
+            if (targetSec) targetSec.flashcards.push(card);
           }
         }
 
         const title = language === "English"
-          ? `${exam} – Complete VVI Revision Notes`
-          : `${exam} – संपूर्ण VVI रिवीजन नोट्स`;
+          ? `${exam} – Subject-Wise PYQ Revision Notes`
+          : `${exam} – विषयवार PYQ रिवीजन नोट्स`;
         return sendJSON(res, 200, {
-          source: "Verified VVI Notes",
+          source: "PYQ Verified Notes",
           title,
           exam,
-          subject: coreSubjects.join(", "),
+          subject: coreSubjects.join(" • "),
           topic: "",
           language,
           questionCount: flashcards.length,
           totalInPool: BANK_ROWS.filter((r) => coreSubjects.includes(r.subject)).length,
           generatedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
+          sections,
           keyPoints,
           flashcards
         });
