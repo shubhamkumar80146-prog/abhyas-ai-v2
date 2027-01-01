@@ -593,7 +593,11 @@
               <img id="doubtPhotoPreview" src="" alt="Attached question preview" />
               <div class="doubt-photo-meta">
                 <span id="doubtPhotoName">Photo ready</span>
-                <button type="button" class="btn btn-sm btn-ghost" id="btnRemoveDoubtPhoto">Remove ✕</button>
+                <div class="doubt-photo-actions">
+                  <button type="button" class="btn btn-sm btn-secondary" id="btnRotateDoubtLeft" title="Rotate left 90°" aria-label="Rotate photo left">↺</button>
+                  <button type="button" class="btn btn-sm btn-secondary" id="btnRotateDoubtRight" title="Rotate right 90°" aria-label="Rotate photo right">↻</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btnRemoveDoubtPhoto">Remove ✕</button>
+                </div>
               </div>
             </div>
             <div id="doubtOcrStatus" class="doubt-ocr-status hidden" role="status" aria-live="polite"></div>
@@ -666,7 +670,7 @@
                   <option value="UPPSC">UPPSC PCS</option>
                   <option value="MPPSC">MPPSC</option>
                   <option value="RPSC RAS">RPSC RAS</option>
-                  <option value="JPSC / UKPSC / WBCS">JPSC / UKPSC / WBCS</option>
+                  <option value="JPSC">JPSC / UKPSC / WBCS</option>
                 </optgroup>
                 <optgroup label="SSC Exams">
                   <option value="SSC CGL" selected>SSC CGL</option>
@@ -733,7 +737,7 @@
             </div>
           </div>
 
-          <div class="form-grid">
+          <div>
             <div class="field">
               <label for="notesTopic">Specific Topic</label>
               <select id="notesTopic">
@@ -743,12 +747,22 @@
                 <input type="text" id="notesCustomTopicInput" maxlength="120" placeholder="Apna topic likhein (jaise: Preamble, Mughal, Optics)..." />
               </div>
             </div>
+          </div>
+          <div class="form-grid">
             <div class="field">
               <label for="notesLang">Notes Language</label>
               <select id="notesLang">
                 <option value="Bilingual" selected>Bilingual (Hindi + English)</option>
                 <option value="Hindi">हिन्दी</option>
                 <option value="English">English</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="notesCount">Questions Count</label>
+              <select id="notesCount">
+                <option value="10" selected>10 Questions (Quick Revision)</option>
+                <option value="20">20 Questions (Full VVI Set)</option>
+                <option value="30">30 Questions (Deep Practice)</option>
               </select>
             </div>
           </div>

@@ -4,6 +4,7 @@ const crypto = require("crypto");
 
 let SEED_QUESTIONS = [];
 let EXTRA_VVI_QUESTIONS = [];
+let EXPANDED_VVI_QUESTIONS = [];
 let generateMathV2 = null;
 let generateReasoningV2 = null;
 let detectSubject = () => "General Knowledge";
@@ -15,6 +16,7 @@ let INIT_ERROR = null;
 try {
   ({ SEED_QUESTIONS } = require("../data/seed_questions"));
   ({ EXTRA_VVI_QUESTIONS } = require("../data/extra_vvi_questions"));
+  ({ EXPANDED_VVI_QUESTIONS } = require("../data/vvi_expanded_bank"));
   ({ generateMathV2, generateReasoningV2 } = require("../data/procedural_engine"));
   ({
     detectSubject,
@@ -36,7 +38,7 @@ const BANK_ITEMS = [];
 const BANK_HASHES = new Set();
 const BANK_BY_ID = new Map();
 
-[...SEED_QUESTIONS, ...EXTRA_VVI_QUESTIONS].forEach((q) => {
+[...SEED_QUESTIONS, ...EXTRA_VVI_QUESTIONS, ...EXPANDED_VVI_QUESTIONS].forEach((q) => {
   const hash = questionHash(q.en.question);
   if (BANK_HASHES.has(hash)) return;
   BANK_HASHES.add(hash);
@@ -274,9 +276,47 @@ function buildSections(items) {
   return sections;
 }
 
+function getExamProfile(examName) {
+  const e = String(examName || "").toLowerCase();
+  if (/\bdelhi police\b/.test(e)) {
+    return { family: "police", core: ["Computer Awareness", "Indian Polity", "Current Affairs & Static GK", "Mathematics", "Reasoning"] };
+  }
+  if (/\b(up police|bihar police|state police|daroga|constable|police)\b/.test(e)) {
+    return { family: "police", core: ["Hindi Grammar", "Indian Polity", "History", "Mathematics", "Reasoning"] };
+  }
+  if (/\b(upsc cse|ias|ips|bpsc|uppsc|mppsc|rpsc|ras|jpsc|ukpsc|wbcs)\b/.test(e)) {
+    return { family: "psc", core: ["Indian Polity", "History", "Geography", "Economy", "Current Affairs & Static GK"] };
+  }
+  if (/\b(ibps|sbi|rbi|lic|bank|banking)\b/.test(e)) {
+    return { family: "bank", core: ["Economy", "Computer Awareness", "English Language", "Mathematics", "Reasoning"] };
+  }
+  if (/\b(rrb|rpf|railway|ntpc|group d|alp)\b/.test(e)) {
+    return { family: "rrb", core: ["General Science", "Current Affairs & Static GK", "Mathematics", "Reasoning", "Indian Polity"] };
+  }
+  if (/\b(ctet|uptet|tet|teaching)\b/.test(e)) {
+    return { family: "tet", core: ["Hindi Grammar", "English Language", "General Science", "Indian Polity", "Mathematics"] };
+  }
+  if (/\bneet\b/.test(e)) {
+    return { family: "neet", core: ["General Science", "Current Affairs & Static GK", "English Language"] };
+  }
+  if (/\bjee\b/.test(e)) {
+    return { family: "jee", core: ["General Science", "Mathematics", "Reasoning"] };
+  }
+  if (/\bcuet\b/.test(e)) {
+    return { family: "cuet", core: ["English Language", "Current Affairs & Static GK", "Indian Polity", "Mathematics", "Reasoning"] };
+  }
+  if (/\b(nda|cds|capf|army|agniveer|airforce|navy)\b/.test(e)) {
+    return { family: "defence", core: ["History", "Geography", "Indian Polity", "General Science", "English Language"] };
+  }
+  if (/\bssc gd\b/.test(e)) {
+    return { family: "ssc", core: ["Hindi Grammar", "Current Affairs & Static GK", "General Science", "Mathematics", "Reasoning"] };
+  }
+  return { family: "ssc", core: ["Indian Polity", "General Science", "Mathematics", "Reasoning", "English Language"] };
+}
+
 function selectQuestions(params, excludeHashes = []) {
   const { exam, subject, difficulty, count } = params;
-  const globalSeen = new Set(Array.isArray(excludeHashes) ? excludeHashes.slice(0, 1000) : []);
+  const globalSeen = new Set(Array.isArray(excludeHashes) ? excludeHashes.slice(-2500) : []);
   const pickedHashes = new Set();
   const picked = [];
   let poolCycled = false;
@@ -287,7 +327,20 @@ function selectQuestions(params, excludeHashes = []) {
     return r.subject === subject;
   };
   const matchDiff = (r) => r.difficulty === difficulty;
-  const matchExam = (r) => !exam || r.examTags.toLowerCase().includes(exam.toLowerCase());
+  const examLow = String(exam || "").toLowerCase();
+  const profile = getExamProfile(exam);
+  const matchExamExact = (r) => examLow && r.examTags.toLowerCase().includes(examLow);
+  const matchExamFamily = (r) => {
+    const t = r.examTags.toLowerCase();
+    if (profile.family === "psc") return /upsc|psc|bpsc|ras/.test(t);
+    if (profile.family === "bank") return /ibps|sbi|rbi|lic/.test(t);
+    if (profile.family === "rrb") return /rrb|rpf/.test(t);
+    if (profile.family === "police") return /police|ssc gd/.test(t);
+    if (profile.family === "tet") return /tet|ctet/.test(t);
+    if (profile.family === "defence") return /nda|cds|army|airforce|navy|capf/.test(t);
+    if (profile.family === "neet" || profile.family === "jee") return /neet|jee|rrb/.test(t);
+    return /ssc/.test(t);
+  };
 
   const subjectPool = BANK_ITEMS.filter(isSubjectMatch);
   const unseenCountBefore = subjectPool.filter((r) => !globalSeen.has(r.hash)).length;
@@ -302,10 +355,12 @@ function selectQuestions(params, excludeHashes = []) {
 
   const getRankedPool = (subjName, includeSeen = false) => {
     const base = BANK_ITEMS.filter((r) => r.subject === subjName && (includeSeen || !globalSeen.has(r.hash)));
-    const exact = shuffle(base.filter((r) => matchDiff(r) && matchExam(r)));
-    const diffOnly = shuffle(base.filter((r) => matchDiff(r) && !matchExam(r)));
-    const rest = shuffle(base.filter((r) => !matchDiff(r)));
-    return [...exact, ...diffOnly, ...rest];
+    const exact = shuffle(base.filter((r) => matchDiff(r) && matchExamExact(r)));
+    const fam = shuffle(base.filter((r) => matchDiff(r) && !matchExamExact(r) && matchExamFamily(r)));
+    const examAnyDiff = shuffle(base.filter((r) => !matchDiff(r) && (matchExamExact(r) || matchExamFamily(r))));
+    const diffOnly = shuffle(base.filter((r) => matchDiff(r) && !matchExamExact(r) && !matchExamFamily(r)));
+    const rest = shuffle(base.filter((r) => !matchDiff(r) && !matchExamExact(r) && !matchExamFamily(r)));
+    return [...exact, ...fam, ...examAnyDiff, ...diffOnly, ...rest];
   };
 
   const pickSectioned = (orderedSubjects, perSectionTarget) => {
@@ -333,25 +388,16 @@ function selectQuestions(params, excludeHashes = []) {
   };
 
   if (subject === "Mixed Mock") {
-    // Pick balanced, authentic exam sections instead of scattering 1Q from every subject
-    const allGs = shuffle(GS_SUBJECTS);
-    const extras = shuffle(["English Language", "Hindi Grammar", "Computer Awareness"]);
-    const sectionCount = count <= 6 ? Math.min(3, Math.max(2, Math.ceil(count / 2))) : 5;
-    const chosenSubjects = [];
-    if (sectionCount === 2) {
-      chosenSubjects.push(allGs[0], "Mathematics");
-    } else if (sectionCount === 3) {
-      chosenSubjects.push(allGs[0], "General Science", Math.random() < 0.5 ? "Mathematics" : "Reasoning");
-    } else {
-      chosenSubjects.push(allGs[0], "General Science", "Mathematics", "Reasoning", Math.random() < 0.65 ? allGs[1] : extras[0]);
-    }
-    const uniqueChosen = Array.from(new Set(chosenSubjects));
+    // Use authentic syllabus sections for the chosen exam!
+    const coreList = profile.core.slice();
+    const maxSec = count <= 6 ? Math.min(3, Math.max(2, Math.ceil(count / 2))) : coreList.length;
+    const uniqueChosen = coreList.slice(0, maxSec);
     // Fill extra subjects only if needed
     const remainingPool = shuffle(SUBJECT_ORDER.filter((s) => s !== "General Knowledge" && !uniqueChosen.includes(s)));
     const orderedSections = [...uniqueChosen, ...remainingPool];
-    const perSec = Math.max(2, Math.floor(count / uniqueChosen.length));
+    const perSec = Math.max(1, Math.floor(count / uniqueChosen.length));
 
-    // Allocate core sections in clean blocks (e.g., 10Q -> 5 sections × 2Q, 25Q -> 5 sections × 5Q)
+    // Allocate core sections in clean blocks matching the selected exam
     const activeSections = orderedSections.slice(0, uniqueChosen.length);
     const pools = {};
     for (const s of orderedSections) pools[s] = getRankedPool(s, false);
@@ -394,10 +440,8 @@ function selectQuestions(params, excludeHashes = []) {
     pickSectioned(shuffledGs, perSec);
   } else {
     // STRICT single-subject mode — 100% ONLY the chosen subject
-    const u1 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && matchDiff(r) && matchExam(r)));
-    const u2 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && matchDiff(r) && !matchExam(r)));
-    const u3 = shuffle(subjectPool.filter((r) => !globalSeen.has(r.hash) && !matchDiff(r)));
-    [...u1, ...u2, ...u3].forEach(addIfNew);
+    // STRICT single-subject mode — 100% ONLY the chosen subject, prioritized by exact exam then exam family
+    getRankedPool(subject, false).forEach(addIfNew);
   }
 
   // Synthesize fresh UNSEEN procedural questions for Mathematics / Reasoning / Mixed Mock shortfall
@@ -525,7 +569,7 @@ module.exports = async function handler(req, res) {
       return sendJSON(res, 200, {
         status: "ok",
         app: "Abhyas AI",
-        version: "2.1.0",
+        version: "2.3.0",
         runtime: "vercel-serverless",
         storage: "client",
         questionsInBank: BANK_ITEMS.length,
@@ -654,23 +698,48 @@ module.exports = async function handler(req, res) {
       const subject = String(body.subject || "Indian Polity").trim().slice(0, 60);
       const topic = String(body.topic || "").trim().slice(0, 120);
       const language = ["Bilingual", "Hindi", "English"].includes(body.language) ? body.language : "Bilingual";
+      const questionCount = Math.min(30, Math.max(5, parseInt(body.questionCount, 10) || 10));
+      const excludeHashes = Array.isArray(body.excludeHashes) ? body.excludeHashes.slice(-2500) : [];
 
       if (getAIProvider()) {
-        const prompt = `Create high-yield VVI study revision notes for "${exam}". Subject: "${subject}". Topic: "${topic || "All VVI Topics"}". Language: "${language}". Return ONLY JSON: {"title":"...","keyPoints":["6-10 bullets"],"flashcards":[{"question":"...","answer":"...","explanation":"..."}]}`;
+        const prompt = `Create high-yield VVI study revision notes for "${exam}". Subject: "${subject}". Topic: "${topic || "All VVI Topics"}". Language: "${language}". Return ONLY JSON: {"title":"...","keyPoints":["6-10 bullets"],"flashcards":[exactly ${questionCount} objects of {"question":"...","answer":"...","explanation":"..."}]}`;
         const raw = await callLLMText(prompt, true);
         const parsed = extractJSON(raw);
         if (parsed && Array.isArray(parsed.keyPoints) && parsed.keyPoints.length > 0) {
           return sendJSON(res, 200, {
             source: "Live AI Notes",
             title: String(parsed.title || `${subject} Notes`).slice(0, 140),
-            exam, subject, topic, language,
+            exam, subject, topic, language, questionCount,
             generatedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
             keyPoints: parsed.keyPoints.slice(0, 14).map(String),
-            flashcards: Array.isArray(parsed.flashcards) ? parsed.flashcards.slice(0, 12) : []
+            flashcards: Array.isArray(parsed.flashcards) ? parsed.flashcards.slice(0, questionCount) : []
           });
         }
       }
-      return sendJSON(res, 200, generateStudyNotes({ exam, subject, topic, language, dbRows: BANK_ROWS }));
+      const notesData = generateStudyNotes({ exam, subject, topic, language, questionCount, excludeHashes, dbRows: BANK_ROWS });
+      if ((subject === "Mathematics" || subject === "Reasoning") && Array.isArray(notesData.flashcards) && notesData.flashcards.length < questionCount) {
+        const usedQ = new Set(notesData.flashcards.map((f) => String(f.question || "").toLowerCase()));
+        let safety = 0;
+        while (notesData.flashcards.length < questionCount && safety < 80) {
+          safety++;
+          const gen = subject === "Mathematics" ? generateMathV2("Medium") : generateReasoningV2("Medium");
+          if (!gen || !gen.en || !gen.hi) continue;
+          const h = questionHash(gen.en.question);
+          const qText = language === "Hindi" ? gen.hi.question : language === "English" ? gen.en.question : `${gen.hi.question}\n${gen.en.question}`;
+          if (usedQ.has(qText.toLowerCase())) continue;
+          usedQ.add(qText.toLowerCase());
+          notesData.flashcards.push({
+            hash: h,
+            subject,
+            difficulty: gen.difficulty || "Medium",
+            question: qText,
+            answer: language === "Hindi" ? gen.hi.options[gen.answer] : language === "English" ? gen.en.options[gen.answer] : (gen.hi.options[gen.answer] === gen.en.options[gen.answer] ? gen.en.options[gen.answer] : `${gen.hi.options[gen.answer]} / ${gen.en.options[gen.answer]}`),
+            explanation: language === "Hindi" ? gen.hi.explanation : language === "English" ? gen.en.explanation : `${gen.hi.explanation}\n${gen.en.explanation}`
+          });
+        }
+        notesData.questionCount = notesData.flashcards.length;
+      }
+      return sendJSON(res, 200, notesData);
     }
 
     // 6. Auto-Detect AI Doubt Solver (Text + Photo/Camera)

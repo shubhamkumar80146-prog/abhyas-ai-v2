@@ -178,8 +178,205 @@ function safeEvalMath(expr) {
   return { value: Math.round(stack[0] * 10000) / 10000, expr: cleaned };
 }
 
+// Clean common screenshot watermarks & split out MCQ options if present
+function cleanOcrText(raw) {
+  let s = String(raw || "").replace(/\u00a0/g, " ").replace(/[\r\n]+/g, " ").trim();
+  s = s.replace(/\b(reasoning\s*questions?|only[_\s-]*reasoning|top\s*\d+\s*reasoning|always\s*asked|follow\s*for\s*more)\b/gi, " ");
+  s = s.replace(/[:：]{2}/g, "::").replace(/[—–]/g, "-").replace(/×/g, "*").replace(/÷/g, "/");
+  return s.replace(/\s+/g, " ").trim();
+}
+
+function extractMcqOptions(text) {
+  const opts = [];
+  const re = /(?:^|\s)[(\[]?([a-dA-D])[)\].:]\s*(-?\d+(?:\.\d+)?)/g;
+  let m;
+  while ((m = re.exec(text)) !== null) opts.push(Number(m[2]));
+  return opts;
+}
+
+function squareDigitsConcat(n) {
+  const s = String(Math.abs(Math.trunc(n)));
+  return Number(s.split("").map((d) => String(Number(d) * Number(d))).join(""));
+}
+
+function cubeDigitsConcat(n) {
+  const s = String(Math.abs(Math.trunc(n)));
+  return Number(s.split("").map((d) => String(Math.pow(Number(d), 3))).join(""));
+}
+
+function sumDigits(n) {
+  return String(Math.abs(Math.trunc(n))).split("").reduce((a, d) => a + Number(d), 0);
+}
+
+function prodDigits(n) {
+  return String(Math.abs(Math.trunc(n))).split("").reduce((a, d) => a * Number(d), 1);
+}
+
+function reverseNum(n) {
+  return Number(String(Math.abs(Math.trunc(n))).split("").reverse().join(""));
+}
+
+function trySolveNumberAnalogy(rawText) {
+  const cleaned = cleanOcrText(rawText);
+  // Matches: 24 : 416 :: 42 : ?   or  24:416::42:?   or  24 ; 416 :: 42 ; ?
+  const m = cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*(?:::|;;|=|as)\s*(\d+)\s*[:;]?\s*\??/i);
+  if (!m) return null;
+  const A = Number(m[1]), B = Number(m[2]), C = Number(m[3]);
+  const mcqOpts = extractMcqOptions(cleaned);
+
+  const candidates = [];
+  const push = (val, rule, expl) => {
+    if (!Number.isFinite(val) || !Number.isInteger(val) || val < 0) return;
+    candidates.push({ val, rule, expl });
+  };
+
+  // 1. Digit-wise square concatenation: 24 -> 2^2=4, 4^2=16 -> 416 ; 42 -> 164
+  if (A >= 10 && squareDigitsConcat(A) === B) {
+    const ans = squareDigitsConcat(C);
+    const exA = String(A).split("").map((d) => `${d}²=${d * d}`).join(", ");
+    const exC = String(C).split("").map((d) => `${d}²=${d * d}`).join(", ");
+    push(ans, "Square of each digit concatenated",
+      `${A} → (${exA}) → ${B}\nUsi tarah ${C} → (${exC}) → ${ans}`);
+  }
+  // 2. Digit-wise reversed square concatenation
+  if (A >= 10 && squareDigitsConcat(reverseNum(A)) === B) {
+    const ans = squareDigitsConcat(reverseNum(C));
+    push(ans, "Reverse digits then square & join",
+      `${A} reversed = ${reverseNum(A)} → squares join = ${B}\n${C} reversed = ${reverseNum(C)} → squares join = ${ans}`);
+  }
+  // 3. Digit-wise cube concatenation
+  if (A >= 10 && cubeDigitsConcat(A) === B) {
+    const ans = cubeDigitsConcat(C);
+    push(ans, "Cube of each digit concatenated",
+      `${A} → cubes joined = ${B}\n${C} → cubes joined = ${ans}`);
+  }
+  // 4. Square ± constant: n² + k
+  if (B - A * A >= -50 && B - A * A <= 50 && Math.abs(B - A * A) !== 0) {
+    const k = B - A * A;
+    push(C * C + k, `n² ${k > 0 ? "+" : "−"} ${Math.abs(k)}`,
+      `${A}² ${k > 0 ? "+" : "−"} ${Math.abs(k)} = ${B}\n${C}² ${k > 0 ? "+" : "−"} ${Math.abs(k)} = ${C * C + k}`);
+  } else if (A * A === B) {
+    push(C * C, "n²", `${A}² = ${B}\n${C}² = ${C * C}`);
+  }
+  // 5. n² ± n
+  if (A * A + A === B) push(C * C + C, "n² + n", `${A}×(${A}+1) = ${B}\n${C}×(${C}+1) = ${C * C + C}`);
+  if (A * A - A === B) push(C * C - C, "n² − n", `${A}×(${A}-1) = ${B}\n${C}×(${C}-1) = ${C * C - C}`);
+  // 6. Cube ± constant
+  if (Math.abs(B - A * A * A) <= 30) {
+    const k = B - A * A * A;
+    push(C * C * C + k, `n³ ${k === 0 ? "" : (k > 0 ? `+ ${k}` : `− ${Math.abs(k)}`)}`,
+      `${A}³ ${k === 0 ? "" : (k > 0 ? `+ ${k}` : `− ${Math.abs(k)}`)} = ${B}\n${C}³ ${k === 0 ? "" : (k > 0 ? `+ ${k}` : `− ${Math.abs(k)}`)} = ${C * C * C + k}`);
+  }
+  // 7. Multiplication / linear: n × k ± m
+  if (A > 0 && B % A === 0) {
+    const r = B / A;
+    push(C * r, `× ${r}`, `${A} × ${r} = ${B}\n${C} × ${r} = ${C * r}`);
+  }
+  for (let k = 2; k <= 12; k++) {
+    const diff = B - A * k;
+    if (diff !== 0 && Math.abs(diff) <= 15) {
+      push(C * k + diff, `n × ${k} ${diff > 0 ? "+" : "−"} ${Math.abs(diff)}`,
+        `${A} × ${k} ${diff > 0 ? "+" : "−"} ${Math.abs(diff)} = ${B}\n${C} × ${k} ${diff > 0 ? "+" : "−"} ${Math.abs(diff)} = ${C * k + diff}`);
+    }
+  }
+  // 8. (Sum of digits)² / × k
+  const sdA = sumDigits(A), sdC = sumDigits(C);
+  if (sdA > 0 && sdA * sdA === B) push(sdC * sdC, "(Sum of digits)²", `(${sdA})² = ${B}\n(${sdC})² = ${sdC * sdC}`);
+  if (sdA > 0 && B % sdA === 0 && B / sdA >= 2 && B / sdA <= 20) {
+    const f = B / sdA;
+    push(sdC * f, `(Sum of digits) × ${f}`, `${sdA} × ${f} = ${B}\n${sdC} × ${f} = ${sdC * f}`);
+  }
+  // 9. Product of digits
+  const pdA = prodDigits(A), pdC = prodDigits(C);
+  if (pdA > 0 && pdA === B) push(pdC, "Product of digits", `Product of digits of ${A} = ${B}\nProduct of digits of ${C} = ${pdC}`);
+  if (pdA > 0 && pdA * pdA === B) push(pdC * pdC, "(Product of digits)²", `(${pdA})² = ${B}\n(${pdC})² = ${pdC * pdC}`);
+  // 10. Reverse difference
+  if (A >= 10 && B === A + Math.abs(A - reverseNum(A))) {
+    push(C + Math.abs(C - reverseNum(C)), "n + |n − reverse(n)|", `${A} + ${Math.abs(A - reverseNum(A))} = ${B}`);
+  }
+  if (A >= 10 && reverseNum(A) === B) {
+    push(reverseNum(C), "Reversed digits", `reverse(${A}) = ${B}\nreverse(${C}) = ${reverseNum(C)}`);
+  }
+  // 11. Constant difference fallback
+  const d = B - A;
+  if (candidates.length === 0) {
+    push(C + d, d >= 0 ? `+ ${d}` : `− ${Math.abs(d)}`, `${A} ${d >= 0 ? "+" : "−"} ${Math.abs(d)} = ${B}\n${C} ${d >= 0 ? "+" : "−"} ${Math.abs(d)} = ${C + d}`);
+  }
+
+  if (candidates.length === 0) return null;
+  // Prefer a candidate that matches one of the extracted MCQ options!
+  let chosen = candidates[0];
+  if (mcqOpts.length >= 2) {
+    const optMatch = candidates.find((c) => mcqOpts.includes(c.val));
+    if (optMatch) chosen = optMatch;
+  }
+  const optNote = mcqOpts.includes(chosen.val) ? ` (matches option ${chosen.val})` : "";
+  return {
+    subject: "Reasoning",
+    answer: `${chosen.val}${optNote}`,
+    explanation: `Analogy Pattern (${chosen.rule}):\nQuestion: ${A} : ${B} :: ${C} : ?\n\n${chosen.expl}\n\nAnswer = ${chosen.val}`,
+    tip: "Number analogy mein hamesha digit-square/cube join, n²±k, n³±k, n×k±m aur digit sum/product check karein!"
+  };
+}
+
+function trySolveMatrixGrid(rawText) {
+  const cleaned = cleanOcrText(rawText);
+  if (!/\?|missing|grid|matrix/i.test(cleaned) && !cleaned.includes("|")) return null;
+  const nums = (cleaned.match(/-?\d+/g) || []).map(Number);
+  // Expect 8 known numbers for a 3x3 matrix with '?' at end (or 9 numbers if user replaced '?' with 0/omitted)
+  if (nums.length !== 8) return null;
+  const [a1, a2, a3, b1, b2, b3, c1, c2] = nums;
+
+  // Test column-wise rules (Row1, Row2 -> Row3)
+  const rules = [
+    { name: "r1² − r2²", fn: (x, y) => x * x - y * y },
+    { name: "r1² + r2²", fn: (x, y) => x * x + y * y },
+    { name: "r2² − r1²", fn: (x, y) => y * y - x * x },
+    { name: "r1 × r2", fn: (x, y) => x * y },
+    { name: "(r1 × r2) + r1", fn: (x, y) => x * y + x },
+    { name: "(r1 × r2) + r2", fn: (x, y) => x * y + y },
+    { name: "(r1 × r2) − r1", fn: (x, y) => x * y - x },
+    { name: "r1 + r2", fn: (x, y) => x + y },
+    { name: "(r1 + r2) × 2", fn: (x, y) => (x + y) * 2 },
+    { name: "r1³ − r2³", fn: (x, y) => x * x * x - y * y * y },
+    { name: "r1³ + r2", fn: (x, y) => x * x * x + y }
+  ];
+  for (const r of rules) {
+    if (r.fn(a1, b1) === c1 && r.fn(a2, b2) === c2) {
+      const ans = r.fn(a3, b3);
+      return {
+        subject: "Reasoning",
+        answer: String(ans),
+        explanation: `3×3 Missing Number Grid (Column rule: ${r.name}):\n• Col 1: (${a1}, ${b1}) → ${c1}\n• Col 2: (${a2}, ${b2}) → ${c2}\n• Col 3: (${a3}, ${b3}) → ${ans}`,
+        tip: "Matrix puzzles mein column-wise aur row-wise squares (a²±b²), products (a×b±c) aur sums sabse zyada SSC/RRB mein aate hain!"
+      };
+    }
+  }
+  // Test (r1 × r2) + k constant column rule
+  const k1 = c1 - a1 * b1;
+  const k2 = c2 - a2 * b2;
+  if (k1 === k2 && Math.abs(k1) <= 50) {
+    const ans = a3 * b3 + k1;
+    return {
+      subject: "Reasoning",
+      answer: String(ans),
+      explanation: `3×3 Grid Pattern (r1 × r2 ${k1 >= 0 ? "+" : "−"} ${Math.abs(k1)}):\n• Col 1: ${a1}×${b1} ${k1 >= 0 ? "+" : "−"} ${Math.abs(k1)} = ${c1}\n• Col 2: ${a2}×${b2} ${k1 >= 0 ? "+" : "−"} ${Math.abs(k1)} = ${c2}\n• Col 3: ${a3}×${b3} ${k1 >= 0 ? "+" : "−"} ${Math.abs(k1)} = ${ans}`,
+      tip: "Jab do chhote numbers se bada teesra number bane, to multiply ya square/cube rule try karein."
+    };
+  }
+  return null;
+}
+
 function trySolveMathWordProblem(text) {
-  const q = String(text || "").trim();
+  const q = cleanOcrText(text);
+
+  // Analogy check (e.g. "24 : 416 :: 42 : ? a) 164 b) 192 c) 240 d) 416")
+  const analogy = trySolveNumberAnalogy(q);
+  if (analogy) return analogy;
+
+  // 3x3 Missing Number Matrix check (e.g. "9 12 8 | 6 7 3 | 45 95 ?")
+  const grid = trySolveMatrixGrid(q);
+  if (grid) return grid;
 
   // Direct expression
   const direct = safeEvalMath(q);
@@ -310,14 +507,44 @@ function trySolveMathWordProblem(text) {
         tip: "Agar numbers tezi se badh rahe hon to × ratio ya squares/cubes check karo."
       };
     }
+    // Multiplicative recurrence: a[i] = a[i-1] * r + c
+    for (const r of [2, 3]) {
+      const cs = [];
+      for (let i = 1; i < a.length; i++) cs.push(a[i] - a[i - 1] * r);
+      if (cs.every((c) => c === cs[0])) {
+        const next = a[a.length - 1] * r + cs[0];
+        return {
+          subject: "Reasoning",
+          answer: String(next),
+          explanation: `Pattern: previous × ${r} ${cs[0] >= 0 ? "+" : "−"} ${Math.abs(cs[0])}\nNext = ${a[a.length - 1]} × ${r} ${cs[0] >= 0 ? "+" : "−"} ${Math.abs(cs[0])} = ${next}`,
+          tip: "Double ya triple growth wale series mein ×2±c ya ×3±c turant check karo."
+        };
+      }
+    }
+    // Square difference pattern: diffs are 1, 4, 9, 16... or n^2
+    if (diffs.every((d) => d > 0 && Number.isInteger(Math.sqrt(d)))) {
+      const roots = diffs.map((d) => Math.sqrt(d));
+      const rDiff = roots.length >= 2 ? roots[1] - roots[0] : 0;
+      if (rDiff > 0 && roots.every((rv, idx) => idx === 0 || rv - roots[idx - 1] === rDiff)) {
+        const nextRoot = roots[roots.length - 1] + rDiff;
+        const next = a[a.length - 1] + nextRoot * nextRoot;
+        return {
+          subject: "Reasoning",
+          answer: String(next),
+          explanation: `Square-difference pattern: diffs are ${diffs.join(", ")} (${roots.map((x) => `${x}²`).join(", ")}).\nNext diff = ${nextRoot}² = ${nextRoot * nextRoot}\nNext = ${a[a.length - 1]} + ${nextRoot * nextRoot} = ${next}`,
+          tip: "1, 4, 9, 16, 25, 36 ka difference SSC/RRB mein bahut common hai!"
+        };
+      }
+    }
   }
 
   return null;
 }
 
 function solveDoubtFromBank(query, dbRows) {
-  const detectedSubject = detectSubject(query);
-  const direct = trySolveMathWordProblem(query);
+  const cleanedQuery = cleanOcrText(query);
+  const detectedSubject = detectSubject(cleanedQuery);
+  const direct = trySolveMathWordProblem(cleanedQuery);
   if (direct) {
     return {
       source: "Smart AI Solver",
@@ -330,7 +557,7 @@ function solveDoubtFromBank(query, dbRows) {
   }
 
   // Normalize query + expand Hinglish aliases
-  let expanded = String(query || "").toLowerCase();
+  let expanded = cleanedQuery.toLowerCase();
   for (const [k, v] of Object.entries(HINGLISH_ALIASES)) {
     if (expanded.includes(k)) expanded += ` ${v}`;
   }
@@ -384,12 +611,16 @@ function solveDoubtFromBank(query, dbRows) {
   return {
     source: "Abhyas Guidance Engine",
     detectedSubject,
-    answer: "Exact match offline bank mein nahi mila — par topic detect ho gaya!",
+    answer: "Exact match offline bank mein nahi mila — par aap niche se seedhe format mein solve kar sakte hain!",
     explanation:
       `Detected Subject: **${detectedSubject}**.\n` +
-      `Live AI answer ke liye server ki .env file mein GEMINI_API_KEY (free tier available) add kar dein — phir duniya ka koi bhi doubt step-by-step solve hoga!\n\n` +
-      `Abhi ke liye aap: \n• Math calculation seedhe likh sakte hain (e.g. "480 ka 25%", "SI on 5000 at 8% for 3 years", "180 km in 3 hours")\n• Series puch sakte hain (e.g. "2, 6, 12, 20, 30, ?")\n• GK/Science/Polity/History/Computer ke sawal keyword ke saath puch sakte hain (e.g. "Article 21", "SI unit current", "Basic Structure", "CRR").`,
-    tip: `"${detectedSubject}" par mock test ya Study Notes generate karke is topic ko strong kar sakte hain.`,
+      `Live Vision AI ke bina offline smart solver yeh formats turant step-by-step solve karta hai:\n` +
+      `• **Number Analogy**: \`24 : 416 :: 42 : ?\`\n` +
+      `• **3×3 Missing Grid**: \`9 12 8 | 6 7 3 | 45 95 ?\`\n` +
+      `• **Number Series**: \`2, 6, 12, 20, 30, ?\`\n` +
+      `• **Math**: \`480 ka 25%\`, \`SI on 5000 at 8% for 3 years\`, \`180 km in 3 hours\`, \`(12+8)*5\`\n` +
+      `• **GK / Polity / Science / History / Computer**: keyword likhein (e.g. \`Article 21\`, \`Basic Structure\`, \`SI unit current\`, \`CRR\`).`,
+    tip: `Photo se agar text poora nahi padha gaya to Rotate (↺/↻) dabayein ya question text box mein edit karke Solve dabayein.`,
     related: []
   };
 }
@@ -470,25 +701,50 @@ const SUBJECT_NOTES = {
 
 const { ALL_SUBJECT_NOTES } = require("./subject_notes");
 
-function generateStudyNotes({ exam, subject, topic, language, dbRows }) {
+function generateStudyNotes({ exam, subject, topic, language, questionCount, excludeHashes, dbRows }) {
   const cleanSubj = subject && subject !== "Mixed Mock" ? subject : "General Knowledge";
   const matchedNote = ALL_SUBJECT_NOTES[cleanSubj] || ALL_SUBJECT_NOTES["General Knowledge"];
   const topicRaw = String(topic || "").trim();
   const topicClean = topicRaw.toLowerCase();
+  const targetCount = Math.min(30, Math.max(5, parseInt(questionCount, 10) || 10));
+  const seenSet = new Set(Array.isArray(excludeHashes) ? excludeHashes : []);
+  const examLow = String(exam || "").toLowerCase();
 
-  // Pull relevant VVI Q&A flashcards straight from SQLite
+  // STRICT subject pool matching (never silently swap subjects!)
   let pool = subject && subject !== "Mixed Mock"
     ? dbRows.filter((r) => r.subject === subject)
     : dbRows;
   if (topicClean) {
     const topicWords = topicClean.split(/\s+/).filter((w) => w.length >= 2);
-    const allMatch = dbRows.filter((r) => {
-      const hay = `${r.q_en} ${r.q_hi} ${r.exp_en} ${r.exp_hi} ${r.subject}`.toLowerCase();
+    const subjMatch = pool.filter((r) => {
+      const hay = `${r.q_en} ${r.q_hi} ${r.exp_en} ${r.exp_hi}`.toLowerCase();
       return topicWords.some((w) => hay.includes(w));
     });
-    const subjMatch = allMatch.filter((r) => subject === "Mixed Mock" || r.subject === subject);
     if (subjMatch.length > 0) pool = subjMatch;
-    else if (allMatch.length > 0) pool = allMatch;
+  }
+
+  // Prioritize unseen questions first, then matching exam tags, with random shuffle inside buckets
+  const shuffleLocal = (arr) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const matchesExam = (r) => examLow && String(r.exam_tags || "").toLowerCase().includes(examLow);
+  const unseenExam = shuffleLocal(pool.filter((r) => !seenSet.has(r.hash) && matchesExam(r)));
+  const unseenOther = shuffleLocal(pool.filter((r) => !seenSet.has(r.hash) && !matchesExam(r)));
+  const seenExam = shuffleLocal(pool.filter((r) => seenSet.has(r.hash) && matchesExam(r)));
+  const seenOther = shuffleLocal(pool.filter((r) => seenSet.has(r.hash) && !matchesExam(r)));
+
+  const orderedPool = [];
+  const addedHashes = new Set();
+  for (const r of [...unseenExam, ...unseenOther, ...seenExam, ...seenOther]) {
+    if (orderedPool.length >= targetCount) break;
+    if (r.hash && addedHashes.has(r.hash)) continue;
+    if (r.hash) addedHashes.add(r.hash);
+    orderedPool.push(r);
   }
 
   const formatBilingualAnswer = (hiOpt, enOpt) => {
@@ -503,11 +759,12 @@ function generateStudyNotes({ exam, subject, topic, language, dbRows }) {
     return `${h} / ${e}`;
   };
 
-  const flashcards = pool.slice(0, 12).map((r) => {
+  const flashcards = orderedPool.map((r) => {
     let oEn = [], oHi = [];
     try { oEn = JSON.parse(r.opts_en); } catch {}
     try { oHi = JSON.parse(r.opts_hi); } catch {}
     return {
+      hash: r.hash || null,
       subject: r.subject,
       difficulty: r.difficulty,
       question: language === "Hindi" ? r.q_hi : language === "English" ? r.q_en : `${r.q_hi}\n${r.q_en}`,
@@ -543,6 +800,8 @@ function generateStudyNotes({ exam, subject, topic, language, dbRows }) {
     subject: cleanSubj,
     topic: topicRaw,
     language,
+    questionCount: flashcards.length,
+    totalInPool: pool.length,
     generatedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
     keyPoints,
     flashcards

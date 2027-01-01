@@ -200,7 +200,7 @@
         if (method === "GET") return { prefs: { theme: lsGet(KEYS.THEME, "warm"), fontSize: lsGet(KEYS.FONT_SIZE, "md") } };
         return { ok: true };
       }
-      if (path === "/api/generate" && method === "POST") {
+      if ((path === "/api/generate" || path === "/api/notes") && method === "POST") {
         body = { ...(body || {}), excludeHashes: lsGet(CS.SEEN, []) };
       }
     }
@@ -230,11 +230,16 @@
       if (path === "/api/health" && data && data.storage === "client") {
         state.clientStorage = true;
       }
-      // Track seen hashes per student on Vercel
+      // Track seen hashes per student on Vercel (mock tests + study notes flashcards)
       if (state.clientStorage && path === "/api/generate" && Array.isArray(data?.questions)) {
         const seen = new Set(lsGet(CS.SEEN, []));
         data.questions.forEach((q) => { if (q && q.hash) seen.add(q.hash); });
-        lsSet(CS.SEEN, Array.from(seen).slice(-1000));
+        lsSet(CS.SEEN, Array.from(seen).slice(-2500));
+      }
+      if (state.clientStorage && path === "/api/notes" && Array.isArray(data?.flashcards)) {
+        const seen = new Set(lsGet(CS.SEEN, []));
+        data.flashcards.forEach((f) => { if (f && f.hash) seen.add(f.hash); });
+        lsSet(CS.SEEN, Array.from(seen).slice(-2500));
       }
       // Save server-graded attempt locally on Vercel
       if (state.clientStorage && path === "/api/submit" && data?.record) {
@@ -1968,17 +1973,29 @@
       $("doubtAnswerWrap").classList.remove("hidden");
     }
 
-    // Lazy loader for on-device Tesseract.js OCR (only downloaded when user scans a photo without Vision AI key)
+    // Lazy loader for on-device Tesseract.js OCR (only downloaded when user scans a photo)
     let tesseractPromise = null;
     function loadTesseract() {
       if (window.Tesseract) return Promise.resolve(window.Tesseract);
       if (tesseractPromise) return tesseractPromise;
       tesseractPromise = new Promise((resolve, reject) => {
+        const timer = window.setTimeout(() => {
+          tesseractPromise = null;
+          reject(new Error("Photo scanner timed out. Please check internet or type the question below."));
+        }, 18000);
         const s = document.createElement("script");
         s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
         s.async = true;
-        s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error("OCR library unavailable")));
-        s.onerror = () => { tesseractPromise = null; reject(new Error("Could not load OCR scanner. Please check internet or type the question.")); };
+        s.onload = () => {
+          window.clearTimeout(timer);
+          if (window.Tesseract) resolve(window.Tesseract);
+          else { tesseractPromise = null; reject(new Error("OCR library unavailable")); }
+        };
+        s.onerror = () => {
+          window.clearTimeout(timer);
+          tesseractPromise = null;
+          reject(new Error("Could not load photo scanner. Please check internet or type the question below."));
+        };
         document.head.appendChild(s);
       });
       return tesseractPromise;
@@ -2024,7 +2041,7 @@
             ctx.fillStyle = "#FFFFFF";
             ctx.fillRect(0, 0, w, h);
             ctx.drawImage(img, 0, 0, w, h);
-            const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.86);
             const base64 = dataUrl.split(",")[1] || "";
             const kb = Math.max(1, Math.round((base64.length * 0.75) / 1024));
             resolve({ dataUrl, base64, mime: "image/jpeg", name: file.name || "Camera Photo", kb });
@@ -2033,6 +2050,73 @@
         };
         reader.readAsDataURL(file);
       });
+    }
+
+    function rotateDoubtPhoto(deltaDeg) {
+      const photo = state.doubtPhoto;
+      if (!photo || !photo.dataUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const swap = Math.abs(deltaDeg) % 180 === 90;
+        const canvas = document.createElement("canvas");
+        canvas.width = swap ? img.naturalHeight : img.naturalWidth;
+        canvas.height = swap ? img.naturalWidth : img.naturalHeight;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((deltaDeg * Math.PI) / 180);
+        ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.86);
+        const base64 = dataUrl.split(",")[1] || "";
+        const kb = Math.max(1, Math.round((base64.length * 0.75) / 1024));
+        state.doubtPhoto = { ...photo, dataUrl, base64, kb };
+        $("doubtPhotoPreview").src = dataUrl;
+        $("doubtPhotoName").textContent = `${photo.name.slice(0, 26)} (${kb} KB)`;
+        setOcrStatus("");
+      };
+      img.src = photo.dataUrl;
+    }
+
+    function preprocessImageForOcr(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onerror = () => resolve(dataUrl);
+        img.onload = () => {
+          try {
+            const w = img.naturalWidth || img.width;
+            const h = img.naturalHeight || img.height;
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#FFFFFF";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const d = imgData.data;
+            // Grayscale + gentle contrast boost so pink/blue/shadowed phone photos read much more accurately
+            for (let i = 0; i < d.length; i += 4) {
+              const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+              const boosted = Math.max(0, Math.min(255, (lum - 128) * 1.35 + 128));
+              d[i] = d[i + 1] = d[i + 2] = boosted;
+            }
+            ctx.putImageData(imgData, 0, 0);
+            resolve(canvas.toDataURL("image/png"));
+          } catch {
+            resolve(dataUrl);
+          }
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    function withTimeout(promise, ms, label) {
+      let tid;
+      const timeout = new Promise((_, reject) => {
+        tid = window.setTimeout(() => reject(new Error(label || "Timed out")), ms);
+      });
+      return Promise.race([promise, timeout]).finally(() => window.clearTimeout(tid));
     }
 
     function clearDoubtPhoto() {
@@ -2059,7 +2143,7 @@
         $("doubtPhotoPreview").src = photo.dataUrl;
         $("doubtPhotoName").textContent = `${photo.name.slice(0, 26)} (${photo.kb} KB)`;
         $("doubtPhotoPreviewWrap").classList.remove("hidden");
-        setOcrStatus("");
+        setOcrStatus("Tip: Sideways photo ho to ↺/↻ se seedha karein, phir 'Scan & Solve Photo →' dabayein.");
         $("btnAskDoubt").textContent = "Scan & Solve Photo →";
         toast("Photo attached! Tap 'Scan & Solve Photo →'");
       } catch (err) {
@@ -2087,21 +2171,31 @@
           : { query: q };
         let res = await api("/api/doubt", { method: "POST", body: payload, timeoutMs: 28000 });
 
-        // If server has no Vision AI key configured, run on-device Tesseract.js OCR
+        // If server has no Vision AI key configured, run preprocessed on-device Tesseract.js OCR with strict timeout
         if (res && res.needsOcr && photo) {
-          setOcrStatus("Loading photo scanner…");
-          const Tesseract = await loadTesseract();
-          const ocrRes = await Tesseract.recognize(photo.dataUrl, "eng", {
-            logger: (m) => {
-              if (m && m.status === "recognizing text" && typeof m.progress === "number") {
-                setOcrStatus(`Reading text from photo… ${Math.round(m.progress * 100)}%`);
+          setOcrStatus("Enhancing photo & loading scanner…");
+          const [enhancedUrl, Tesseract] = await Promise.all([
+            preprocessImageForOcr(photo.dataUrl),
+            loadTesseract()
+          ]);
+          const ocrRes = await withTimeout(
+            Tesseract.recognize(enhancedUrl, "eng", {
+              logger: (m) => {
+                if (!m) return;
+                if (m.status === "loading tesseract core") setOcrStatus("Loading OCR engine…");
+                else if (m.status === "loading language traineddata") setOcrStatus("Downloading language pack…");
+                else if (m.status === "recognizing text" && typeof m.progress === "number") {
+                  setOcrStatus(`Reading text from photo… ${Math.round(m.progress * 100)}%`);
+                }
               }
-            }
-          });
+            }),
+            32000,
+            "Photo scan took too long on this network. Please rotate/retake or type the question below."
+          );
           const extracted = String(ocrRes?.data?.text || "").replace(/\s+/g, " ").trim().slice(0, 800);
           if (extracted.length < 3) {
-            setOcrStatus("Could not read clear text from photo. Please take a brighter/closer photo or type the question below.", true);
-            toast("Unclear photo — retake or edit text", true);
+            setOcrStatus("Clear text nahi mila — photo ko ↺/↻ se seedha karein, bright light mein crop karein, ya text box mein likhein.", true);
+            toast("Unclear photo — rotate/retake or type", true);
             return;
           }
           input.value = extracted;
@@ -2117,8 +2211,8 @@
           toast(`Solved! (${res.detectedSubject})`);
         }
       } catch (err) {
-        setOcrStatus(err.message || "Could not process photo.", true);
-        toast("Error: " + err.message, true);
+        setOcrStatus(err.message || "Could not process photo. Please type the question below.", true);
+        toast("Scan issue: " + (err.message || "Try typing question"), true);
       } finally {
         btn.disabled = false;
         btn.textContent = state.doubtPhoto ? "Scan & Solve Photo →" : "Solve Answer →";
@@ -2136,6 +2230,8 @@
     $("btnDoubtBack").addEventListener("click", () => goHome());
     $("btnDoubtCamera")?.addEventListener("click", () => $("doubtCameraInput")?.click());
     $("btnDoubtUpload")?.addEventListener("click", () => $("doubtPhotoInput")?.click());
+    $("btnRotateDoubtLeft")?.addEventListener("click", () => rotateDoubtPhoto(-90));
+    $("btnRotateDoubtRight")?.addEventListener("click", () => rotateDoubtPhoto(90));
     $("doubtCameraInput")?.addEventListener("change", (e) => handleDoubtPhotoSelected(e.target.files?.[0]));
     $("doubtPhotoInput")?.addEventListener("change", (e) => handleDoubtPhotoSelected(e.target.files?.[0]));
     $("btnRemoveDoubtPhoto")?.addEventListener("click", clearDoubtPhoto);
@@ -2662,7 +2758,7 @@
     </header>
     ${clone.innerHTML}
     <footer class="print-foot">
-      <span>Abhyas AI v2.2.1</span>
+      <span>Abhyas AI v2.3.0</span>
       <span>Designed &amp; Developed by <strong>Shubham Sharma</strong></span>
     </footer>
   </main>
@@ -2799,6 +2895,15 @@
       $("notesCustomExamError").classList.add("hidden");
       if (isOther) $("notesCustomExamInput").focus();
     });
+    const hideStaleNotes = () => {
+      const card = $("notesOutputCard");
+      if (card && !card.classList.contains("hidden")) {
+        card.classList.add("hidden");
+      }
+    };
+    ["notesExam", "notesSubject", "notesTopic", "notesLang", "notesCount"].forEach((id) => {
+      $(id)?.addEventListener("change", hideStaleNotes);
+    });
     $("notesTopic").addEventListener("change", () => {
       const isOther = $("notesTopic").value === "__OTHER__";
       $("notesCustomTopicWrap").classList.toggle("hidden", !isOther);
@@ -2828,7 +2933,8 @@
         exam: chosenExam,
         subject: $("notesSubject").value,
         topic: chosenTopic,
-        language: $("notesLang").value
+        language: $("notesLang").value,
+        questionCount: parseInt($("notesCount")?.value, 10) || 10
       };
       const btn = $("btnGenerateNotes");
       btn.disabled = true;
