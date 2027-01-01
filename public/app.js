@@ -2174,7 +2174,7 @@
       return { primary: parts[0] || "", secondary: "" };
     }
 
-    function buildPrintableHTML(title, sourceEl) {
+    function buildPrintableHTML(title, sourceEl, forPdf = false) {
       const clone = sourceEl.cloneNode(true);
       clone.querySelectorAll(".no-print, .toast-wrap, .overlay, script").forEach((n) => n.remove());
       clone.classList.remove("hidden");
@@ -2182,6 +2182,11 @@
       // Strip internal DOM ids so exported HTML stays clean
       clone.removeAttribute("id");
       clone.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+
+      // Strip duplicate "Generated: ..." date from subtitle (masthead already shows date)
+      clone.querySelectorAll(".page-sub").forEach((el) => {
+        el.textContent = el.textContent.replace(/\s*[•·|]\s*Generated:\s*[^•·|]+$/i, "").trim();
+      });
 
       // Upgrade Key Exam Points into numbered, cleanly separated bilingual cards
       const pointsList = clone.querySelector(".notes-points");
@@ -2587,7 +2592,6 @@
   }
   @media print {
     html, body { background: #FFFFFF; }
-    .print-bar { display: none !important; }
     .sheet {
       max-width: none;
       margin: 0;
@@ -2597,13 +2601,18 @@
       box-shadow: none;
     }
   }
+  body.pdf-mode { background: #FFFFFF; }
+  body.pdf-mode .sheet {
+    max-width: none;
+    margin: 0;
+    padding: 18px 24px 16px;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
 </style>
 </head>
-<body>
-  <div class="print-bar">
-    <span><strong>Abhyas AI Study Sheet</strong> — Print or save as PDF</span>
-    <button type="button" onclick="window.print()">Print / Save PDF</button>
-  </div>
+<body${forPdf ? ' class="pdf-mode"' : ""}>
   <main class="sheet">
     <header class="print-brand">
       <div class="brand-left">
@@ -2620,7 +2629,7 @@
     </header>
     ${clone.innerHTML}
     <footer class="print-foot">
-      <span>Abhyas AI v2.1</span>
+      <span>Abhyas AI v2.2</span>
       <span>Designed &amp; Developed by <strong>Shubham Sharma</strong></span>
     </footer>
   </main>
@@ -2631,10 +2640,10 @@
     function printElement(elementId, title) {
       const target = $(elementId);
       if (!target || target.classList.contains("hidden")) {
-        toast("Pehle content generate karein, phir Print dabayein!", true);
+        toast("Generate content first before printing!", true);
         return;
       }
-      const html = buildPrintableHTML(title, target);
+      const html = buildPrintableHTML(title, target, false);
 
       // Inside Abhyas AI Android APK: use native Android PrintManager (supports Save as PDF & Printers)
       if (window.AbhyasNative && typeof window.AbhyasNative.printHtml === "function") {
@@ -2673,7 +2682,6 @@
             iframe.contentWindow.focus();
             iframe.contentWindow.print();
           } catch {
-            // Fallback to native print if iframe print blocked
             window.print();
           }
           window.setTimeout(() => { try { iframe.remove(); } catch {} }, 1500);
@@ -2683,7 +2691,7 @@
         toast("Opening Print / Save PDF…");
       } catch {
         try { window.print(); } catch {
-          toast("Print blocked — use Download to save the sheet!", true);
+          toast("Print unavailable on this browser.", true);
         }
       }
     }
@@ -2694,26 +2702,21 @@
         toast("Generate notes first!", true);
         return;
       }
-      const html = buildPrintableHTML(title, target);
+      const pdfName = String(filename || "abhyas-ai-notes.pdf").replace(/\.html?$/i, ".pdf");
+      const pdfHtml = buildPrintableHTML(title, target, true);
 
-      // Inside Abhyas AI Android APK: save directly to public Downloads folder via MediaStore
-      if (window.AbhyasNative && typeof window.AbhyasNative.saveFile === "function") {
+      // Inside Abhyas AI Android APK v2.2+: generate a REAL multi-page A4 .pdf file directly in Downloads/AbhyasAI/
+      if (window.AbhyasNative && typeof window.AbhyasNative.savePdf === "function") {
         try {
-          window.AbhyasNative.saveFile(html, String(filename || "abhyas-ai-notes.html"));
+          toast("Generating PDF…");
+          window.AbhyasNative.savePdf(pdfHtml, pdfName);
           return;
         } catch {}
       }
 
-      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      toast("Notes sheet downloaded!");
+      // On web browsers / older APK: open clean print sheet so user can save directly as PDF (no confusing .html file)
+      printElement(elementId, title);
+      toast("Select 'Save as PDF' to download");
     }
 
     // ==================== STUDY NOTES GENERATOR ====================
