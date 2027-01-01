@@ -218,11 +218,12 @@ function reverseNum(n) {
 
 function trySolveNumberAnalogy(rawText) {
   const cleaned = cleanOcrText(rawText);
-  // Matches: 24 : 416 :: 42 : ?   |  24 : 416 : : 42 : ?  |  OCR quirk 24: 416: 42: 7
+  // Matches: 24 : 416 :: 42 : ?   |  24 : 416 : : 42 : ?  |  OCR quirks 24: 416: 42: 7  |  24: 416 42 ?
   const m =
     cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*[:;=]\s*(\d+)\s*[:;]?\s*\??/i) ||
     cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s+as\s+(\d+)\s*[:;]?\s*\??/i) ||
-    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(?:\?|7|2)\b/i);
+    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(?:\?|7|2)\b/i) ||
+    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s+(\d+)\s*[:;]?\s*\?/i);
   if (!m) return null;
   const A = Number(m[1]), B = Number(m[2]), C = Number(m[3]);
   const mcqOpts = extractMcqOptions(cleaned);
