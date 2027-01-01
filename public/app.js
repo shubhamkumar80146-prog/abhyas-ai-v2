@@ -364,11 +364,12 @@
     });
     if (!opts.fromPopState && window.history && window.history.pushState) {
       const hash = "#" + (VIEW_HASH[viewId] || "home");
+      const cleanPath = (window.location.pathname || "/") + hash;
       try {
-        if (opts.replace || (prevView === viewId && window.location.hash !== hash)) {
-          window.history.replaceState({ viewId }, "", hash);
-        } else if (prevView !== viewId || window.location.hash !== hash) {
-          window.history.pushState({ viewId }, "", hash);
+        if (opts.replace || (prevView === viewId && (window.location.hash !== hash || window.location.search))) {
+          window.history.replaceState({ viewId }, "", cleanPath);
+        } else if (prevView !== viewId || window.location.hash !== hash || window.location.search) {
+          window.history.pushState({ viewId }, "", cleanPath);
         }
       } catch {}
     }
@@ -3603,14 +3604,15 @@
     const initialHash = (window.location.hash || "").replace(/^#/, "");
     const mapped = HASH_VIEW[initialHash];
     const startView = (mapped && mapped !== "viewExam" && mapped !== "viewResult") ? mapped : "viewHome";
+    const basePath = window.location.pathname || "/";
     if (startView !== "viewHome" && window.history && window.history.replaceState) {
       // Seed #home as the base history entry so pressing Back from a deep-linked tab goes to Home instead of closing
       try {
-        window.history.replaceState({ viewId: "viewHome" }, "", "#home");
-        window.history.pushState({ viewId: startView }, "", "#" + (VIEW_HASH[startView] || "home"));
+        window.history.replaceState({ viewId: "viewHome" }, "", basePath + "#home");
+        window.history.pushState({ viewId: startView }, "", basePath + "#" + (VIEW_HASH[startView] || "home"));
       } catch {}
     } else if (window.history && window.history.replaceState) {
-      try { window.history.replaceState({ viewId: "viewHome" }, "", "#home"); } catch {}
+      try { window.history.replaceState({ viewId: "viewHome" }, "", basePath + "#home"); } catch {}
     }
     if (startView === "viewHistory") renderHistory();
     else if (startView === "viewBookmarks") renderBookmarks();
