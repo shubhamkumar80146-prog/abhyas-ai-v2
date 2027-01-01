@@ -589,7 +589,7 @@ module.exports = async function handler(req, res) {
       return sendJSON(res, 200, {
         status: "ok",
         app: "Abhyas AI",
-        version: "3.0.1",
+        version: "2.1 Final",
         runtime: "vercel-serverless",
         storage: "client",
         questionsInBank: BANK_ITEMS.length,

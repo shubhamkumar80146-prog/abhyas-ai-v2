@@ -1790,7 +1790,7 @@
         negativeMarking: state.negativeMarking || 0
       });
     });
-    $("btnPrintResult").addEventListener("click", () => window.print());
+    // btnPrintResult wired once below to printElement()
     $("btnRetakeSame").addEventListener("click", () => {
       if (state.lastParams) startTest(state.lastParams);
       else if (state.lastResult?.record) {
@@ -2029,89 +2029,255 @@
       el.classList.remove("hidden");
     }
 
+    function readJpegOrientation(buf) {
+      try {
+        const view = new DataView(buf);
+        if (view.byteLength < 4 || view.getUint16(0, false) !== 0xFFD8) return 1;
+        let offset = 2;
+        while (offset + 4 < view.byteLength) {
+          const marker = view.getUint16(offset, false);
+          offset += 2;
+          if (marker === 0xFFE1) {
+            if (offset + 8 > view.byteLength) return 1;
+            const len = view.getUint16(offset, false);
+            if (view.getUint32(offset + 2, false) !== 0x45786966) { offset += len; continue; }
+            const tiff = offset + 8;
+            if (tiff + 8 > view.byteLength) return 1;
+            const little = view.getUint16(tiff, false) === 0x4949;
+            const ifd = tiff + view.getUint32(tiff + 4, little);
+            if (ifd + 2 > view.byteLength) return 1;
+            const count = view.getUint16(ifd, little);
+            for (let i = 0; i < count; i++) {
+              const entry = ifd + 2 + i * 12;
+              if (entry + 12 > view.byteLength) break;
+              if (view.getUint16(entry, little) === 0x0112) {
+                return view.getUint16(entry + 8, little) || 1;
+              }
+            }
+            return 1;
+          } else if ((marker & 0xFF00) !== 0xFF00) {
+            break;
+          } else {
+            offset += view.getUint16(offset, false);
+          }
+        }
+      } catch {}
+      return 1;
+    }
+
     function compressDoubtImage(file) {
       return new Promise((resolve, reject) => {
         if (!file || !String(file.type || "").startsWith("image/")) {
           return reject(new Error("Please select a valid JPG, PNG, or WEBP image."));
         }
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error("Could not read image file."));
-        reader.onload = () => {
+        const bufReader = new FileReader();
+        bufReader.onerror = () => reject(new Error("Could not read image file."));
+        bufReader.onload = () => {
+          const orient = readJpegOrientation(bufReader.result);
+          const blobUrl = URL.createObjectURL(file);
           const img = new Image();
-          img.onerror = () => reject(new Error("Invalid or unsupported image."));
+          img.onerror = () => { URL.revokeObjectURL(blobUrl); reject(new Error("Invalid or unsupported image.")); };
           img.onload = () => {
-            const maxDim = 1280;
-            let w = img.naturalWidth || img.width;
-            let h = img.naturalHeight || img.height;
-            if (w > maxDim || h > maxDim) {
-              if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            try {
+              const maxDim = 1400;
+              let w = img.naturalWidth || img.width;
+              let h = img.naturalHeight || img.height;
+              if (w > maxDim || h > maxDim) {
+                if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                else { w = Math.round((w * maxDim) / h); h = maxDim; }
+              }
+              const swap = orient >= 5 && orient <= 8;
+              const canvas = document.createElement("canvas");
+              canvas.width = swap ? h : w;
+              canvas.height = swap ? w : h;
+              const ctx = canvas.getContext("2d");
+              ctx.fillStyle = "#FFFFFF";
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              // Apply EXIF orientation explicitly for older Android WebViews
+              if (orient === 3) { ctx.translate(w, h); ctx.rotate(Math.PI); }
+              else if (orient === 6) { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); }
+              else if (orient === 8) { ctx.translate(0, w); ctx.rotate(-Math.PI / 2); }
+              else if (orient === 2) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+              else if (orient === 4) { ctx.translate(0, h); ctx.scale(1, -1); }
+              else if (orient === 5) { ctx.rotate(Math.PI / 2); ctx.scale(1, -1); }
+              else if (orient === 7) { ctx.translate(h, w); ctx.rotate(-Math.PI / 2); ctx.scale(1, -1); }
+              ctx.drawImage(img, 0, 0, w, h);
+              const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+              const base64 = dataUrl.split(",")[1] || "";
+              const kb = Math.max(1, Math.round((base64.length * 0.75) / 1024));
+              resolve({ dataUrl, baseDataUrl: dataUrl, rot90: 0, tilt: 0, base64, mime: "image/jpeg", name: file.name || "Camera Photo", kb });
+            } finally {
+              URL.revokeObjectURL(blobUrl);
             }
-            const canvas = document.createElement("canvas");
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext("2d");
-            ctx.fillStyle = "#FFFFFF";
-            ctx.fillRect(0, 0, w, h);
-            ctx.drawImage(img, 0, 0, w, h);
-            const dataUrl = canvas.toDataURL("image/jpeg", 0.86);
-            const base64 = dataUrl.split(",")[1] || "";
-            const kb = Math.max(1, Math.round((base64.length * 0.75) / 1024));
-            resolve({ dataUrl, base64, mime: "image/jpeg", name: file.name || "Camera Photo", kb });
           };
-          img.src = reader.result;
+          img.src = blobUrl;
         };
-        reader.readAsDataURL(file);
+        bufReader.readAsArrayBuffer(file);
       });
+    }
+
+    function applyDoubtTransform(newRot90, newTilt) {
+      const photo = state.doubtPhoto;
+      if (!photo || !photo.baseDataUrl) return;
+      const rot90 = ((newRot90 % 360) + 360) % 360;
+      const tilt = Math.max(-45, Math.min(45, Math.round(newTilt || 0)));
+      const totalDeg = rot90 + tilt;
+      const img = new Image();
+      img.onload = () => {
+        const rad = (totalDeg * Math.PI) / 180;
+        const absCos = Math.abs(Math.cos(rad));
+        const absSin = Math.abs(Math.sin(rad));
+        const outW = Math.round(img.naturalWidth * absCos + img.naturalHeight * absSin);
+        const outH = Math.round(img.naturalWidth * absSin + img.naturalHeight * absCos);
+        const canvas = document.createElement("canvas");
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.translate(outW / 2, outH / 2);
+        ctx.rotate(rad);
+        ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+        const base64 = dataUrl.split(",")[1] || "";
+        const kb = Math.max(1, Math.round((base64.length * 0.75) / 1024));
+        state.doubtPhoto = { ...photo, dataUrl, base64, kb, rot90, tilt };
+        $("doubtPhotoPreview").src = dataUrl;
+        $("doubtPhotoName").textContent = `${photo.name.slice(0, 26)} (${kb} KB)`;
+        const slider = $("doubtTiltSlider");
+        if (slider) slider.value = String(tilt);
+        const valEl = $("doubtTiltVal");
+        if (valEl) valEl.textContent = `${tilt}°`;
+        setOcrStatus("");
+      };
+      img.src = photo.baseDataUrl;
     }
 
     function rotateDoubtPhoto(deltaDeg) {
       const photo = state.doubtPhoto;
-      if (!photo || !photo.dataUrl) return;
-      const img = new Image();
-      img.onload = () => {
-        const swap = Math.abs(deltaDeg) % 180 === 90;
-        const canvas = document.createElement("canvas");
-        canvas.width = swap ? img.naturalHeight : img.naturalWidth;
-        canvas.height = swap ? img.naturalWidth : img.naturalHeight;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.translate(canvas.width / 2, canvas.height / 2);
-        ctx.rotate((deltaDeg * Math.PI) / 180);
-        ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.86);
-        const base64 = dataUrl.split(",")[1] || "";
-        const kb = Math.max(1, Math.round((base64.length * 0.75) / 1024));
-        state.doubtPhoto = { ...photo, dataUrl, base64, kb };
-        $("doubtPhotoPreview").src = dataUrl;
-        $("doubtPhotoName").textContent = `${photo.name.slice(0, 26)} (${kb} KB)`;
-        setOcrStatus("");
-      };
-      img.src = photo.dataUrl;
+      if (!photo) return;
+      applyDoubtTransform((photo.rot90 || 0) + deltaDeg, photo.tilt || 0);
     }
 
-    function preprocessImageForOcr(dataUrl, rotateDeg = 0) {
+    function hasSignificantBlueInk(ctx, w, h) {
+      const data = ctx.getImageData(Math.floor(w * 0.12), Math.floor(h * 0.12), Math.floor(w * 0.76), Math.floor(h * 0.76)).data;
+      let bluePx = 0;
+      const total = data.length / 4;
+      for (let i = 0; i < data.length; i += 16) {
+        const r = data[i], b = data[i + 2];
+        if (b - r > 32 && b > 90) bluePx++;
+      }
+      return bluePx / Math.max(1, total / 4) > 0.015;
+    }
+
+    function detectSkewAngle(img) {
+      try {
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        const cropW = Math.max(40, Math.floor(srcW * 0.72));
+        const cropH = Math.max(40, Math.floor(srcH * 0.72));
+        const sz = 160;
+        const work = document.createElement("canvas");
+        work.width = sz;
+        work.height = sz;
+        const wctx = work.getContext("2d");
+
+        const rotCanvas = document.createElement("canvas");
+        rotCanvas.width = sz;
+        rotCanvas.height = sz;
+        const rctx = rotCanvas.getContext("2d");
+
+        wctx.fillStyle = "#FFFFFF";
+        wctx.fillRect(0, 0, sz, sz);
+        wctx.drawImage(img, Math.floor(srcW * 0.14), Math.floor(srcH * 0.14), cropW, cropH, 0, 0, sz, sz);
+
+        let bestAng = 0;
+        let bestSharp = -1;
+        for (let ang = -32; ang <= 32; ang += 4) {
+          rctx.fillStyle = "#FFFFFF";
+          rctx.fillRect(0, 0, sz, sz);
+          rctx.save();
+          rctx.translate(sz / 2, sz / 2);
+          rctx.rotate((ang * Math.PI) / 180);
+          rctx.drawImage(work, -sz / 2, -sz / 2);
+          rctx.restore();
+          const d = rctx.getImageData(0, 0, sz, sz).data;
+          const rows = new Float32Array(sz);
+          for (let y = 0; y < sz; y++) {
+            let cnt = 0;
+            const rowOff = y * sz * 4;
+            for (let x = 0; x < sz; x += 2) {
+              const i = rowOff + x * 4;
+              const r = d[i], g = d[i + 1], b = d[i + 2];
+              if ((b - r > 32 && b > 88) || (r < 72 && g < 72 && b < 72)) cnt++;
+            }
+            rows[y] = cnt;
+          }
+          let sharp = 0;
+          for (let y = 1; y < sz; y++) {
+            const diff = rows[y] - rows[y - 1];
+            sharp += diff * diff;
+          }
+          if (sharp > bestSharp) { bestSharp = sharp; bestAng = ang; }
+        }
+        // Fine 1-degree refinement around best coarse angle
+        let finalAng = bestAng;
+        for (let ang = bestAng - 3; ang <= bestAng + 3; ang += 1) {
+          rctx.fillStyle = "#FFFFFF";
+          rctx.fillRect(0, 0, sz, sz);
+          rctx.save();
+          rctx.translate(sz / 2, sz / 2);
+          rctx.rotate((ang * Math.PI) / 180);
+          rctx.drawImage(work, -sz / 2, -sz / 2);
+          rctx.restore();
+          const d = rctx.getImageData(0, 0, sz, sz).data;
+          const rows = new Float32Array(sz);
+          for (let y = 0; y < sz; y++) {
+            let cnt = 0;
+            const rowOff = y * sz * 4;
+            for (let x = 0; x < sz; x += 2) {
+              const i = rowOff + x * 4;
+              const r = d[i], g = d[i + 1], b = d[i + 2];
+              if ((b - r > 32 && b > 88) || (r < 72 && g < 72 && b < 72)) cnt++;
+            }
+            rows[y] = cnt;
+          }
+          let sharp = 0;
+          for (let y = 1; y < sz; y++) {
+            const diff = rows[y] - rows[y - 1];
+            sharp += diff * diff;
+          }
+          if (sharp > bestSharp) { bestSharp = sharp; finalAng = ang; }
+        }
+        return finalAng;
+      } catch {
+        return 0;
+      }
+    }
+
+    function preprocessImageForOcr(dataUrl, rotateDeg = 0, mode = "luma") {
       return new Promise((resolve) => {
         const img = new Image();
-        img.onerror = () => resolve(dataUrl);
+        img.onerror = () => resolve({ url: dataUrl, hasBlue: false, detectedSkew: 0 });
         img.onload = () => {
           try {
-            const swap = Math.abs(rotateDeg) % 180 === 90;
-            let rawW = img.naturalWidth || img.width;
-            let rawH = img.naturalHeight || img.height;
+            const rad = (rotateDeg * Math.PI) / 180;
+            const rawW = img.naturalWidth || img.width;
+            const rawH = img.naturalHeight || img.height;
             let drawW = rawW;
             let drawH = rawH;
             // Upscale smaller screenshots so digits, colons (::) and '?' stay razor-sharp for OCR
             const maxSide = Math.max(rawW, rawH);
-            if (maxSide > 0 && maxSide < 1100) {
-              const scale = Math.min(2.2, 1100 / maxSide);
+            if (maxSide > 0 && maxSide < 1200) {
+              const scale = Math.min(2.4, 1200 / maxSide);
               drawW = Math.round(rawW * scale);
               drawH = Math.round(rawH * scale);
             }
-            const pad = 24;
-            const outW = (swap ? drawH : drawW) + pad * 2;
-            const outH = (swap ? drawW : drawH) + pad * 2;
+            const absCos = Math.abs(Math.cos(rad));
+            const absSin = Math.abs(Math.sin(rad));
+            const pad = 28;
+            const outW = Math.round(drawW * absCos + drawH * absSin) + pad * 2;
+            const outH = Math.round(drawW * absSin + drawH * absCos) + pad * 2;
             const canvas = document.createElement("canvas");
             canvas.width = outW;
             canvas.height = outH;
@@ -2120,31 +2286,35 @@
             ctx.fillRect(0, 0, outW, outH);
             ctx.save();
             ctx.translate(outW / 2, outH / 2);
-            if (rotateDeg) ctx.rotate((rotateDeg * Math.PI) / 180);
+            if (rotateDeg) ctx.rotate(rad);
             ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
             ctx.restore();
 
+            const hasBlue = hasSignificantBlueInk(ctx, outW, outH);
             const imgData = ctx.getImageData(0, 0, outW, outH);
             const d = imgData.data;
-            // Histogram min/max stretch grayscale so pastel/pink/dark-blue backgrounds read clearly
             let minL = 255, maxL = 0;
             const lumArr = new Uint8Array(outW * outH);
             for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-              const lum = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
-              lumArr[p] = lum;
-              if (lum < minL) minL = lum;
-              if (lum > maxL) maxL = lum;
+              // Red channel turns blue digits jet-black while neutralizing red headings!
+              const val = mode === "red"
+                ? d[i]
+                : Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+              lumArr[p] = val;
+              if (val < minL) minL = val;
+              if (val > maxL) maxL = val;
             }
             const range = Math.max(40, maxL - minL);
             for (let i = 0, p = 0; i < d.length; i += 4, p++) {
               let v = ((lumArr[p] - minL) * 255) / range;
-              v = Math.max(0, Math.min(255, (v - 128) * 1.28 + 128));
+              v = Math.max(0, Math.min(255, (v - 128) * 1.25 + 128));
               d[i] = d[i + 1] = d[i + 2] = v;
             }
             ctx.putImageData(imgData, 0, 0);
-            resolve(canvas.toDataURL("image/png"));
+            const detectedSkew = rotateDeg === 0 ? detectSkewAngle(img) : 0;
+            resolve({ url: canvas.toDataURL("image/png"), hasBlue, detectedSkew });
           } catch {
-            resolve(dataUrl);
+            resolve({ url: dataUrl, hasBlue: false, detectedSkew: 0 });
           }
         };
         img.src = dataUrl;
@@ -2189,6 +2359,10 @@
       if (cam) cam.value = "";
       const up = $("doubtPhotoInput");
       if (up) up.value = "";
+      const slider = $("doubtTiltSlider");
+      if (slider) slider.value = "0";
+      const valEl = $("doubtTiltVal");
+      if (valEl) valEl.textContent = "0°";
       setOcrStatus("");
       const btn = $("btnAskDoubt");
       if (btn && !btn.disabled) btn.textContent = "Solve Answer →";
@@ -2216,8 +2390,12 @@
         state.doubtPhoto = photo;
         $("doubtPhotoPreview").src = photo.dataUrl;
         $("doubtPhotoName").textContent = `${photo.name.slice(0, 26)} (${photo.kb} KB)`;
+        const slider = $("doubtTiltSlider");
+        if (slider) slider.value = "0";
+        const valEl = $("doubtTiltVal");
+        if (valEl) valEl.textContent = "0°";
         $("doubtPhotoPreviewWrap").classList.remove("hidden");
-        setOcrStatus("Tip: Sideways photo ho to ↺/↻ se seedha karein, phir 'Scan & Solve Photo →' dabayein.");
+        setOcrStatus("Tip: Crooked photo ho to ↺/↻ ya Straighten slider se seedha karein, phir 'Scan & Solve Photo →' dabayein.");
         $("btnAskDoubt").textContent = "Scan & Solve Photo →";
         toast("Photo attached! Tap 'Scan & Solve Photo →'");
       } catch (err) {
@@ -2235,16 +2413,35 @@
         .slice(0, 800);
     }
 
-    function ocrQualityScore(ocrRes) {
-      const text = cleanExtractedText(ocrRes?.data?.text || "");
-      const conf = Number(ocrRes?.data?.confidence) || 0;
-      const alnum = (text.match(/[a-zA-Z0-9]/g) || []).length;
-      const words = (text.match(/[a-zA-Z]{2,}|\d+/g) || []).length;
-      return { text, conf, alnum, words, score: conf + Math.min(20, words * 1.5) };
+    function looksLikeMathOrReasoning(text) {
+      const t = String(text || "");
+      const hasAnalogy = /\d+\s*[:;]\s*\d+\s*[:;]\s*[:;=]\s*\d+/.test(t) || /\d+\s*[:;]\s*\d+\s+\d+\s*\?/.test(t);
+      const hasPct = /\d+\s*%\s*(?:of|ka)\s*\d+|\d+\s*(?:of|ka)\s*\d+\s*%/i.test(t);
+      const hasSeries = (t.match(/\d+/g) || []).length >= 4 && (/\?/.test(t) || /series|missing|next/i.test(t));
+      const hasGrid = /[\|\[\]\{\}]/.test(t) && (t.match(/\d+/g) || []).length >= 7;
+      return hasAnalogy || hasPct || hasSeries || hasGrid;
     }
 
-    async function runSingleOcr(ocrCtx, imgUrl, onLog) {
+    function ocrQualityScore(ocrRes) {
+      const text = cleanExtractedText(ocrRes?.data?.text || "");
+      const rawConf = Number(ocrRes?.data?.confidence) || 0;
+      const alnum = (text.match(/[a-zA-Z0-9]/g) || []).length;
+      const words = (text.match(/[a-zA-Z]{2,}|\d+/g) || []).length;
+      const solvable = looksLikeMathOrReasoning(text);
+      // Never trust high Tesseract confidence on empty or 1-character junk output!
+      if (alnum < 3 || words < 1) {
+        return { text, conf: 0, alnum, words, solvable: false, score: 0 };
+      }
+      const adjConf = words < 2 ? Math.min(rawConf, 45) : rawConf;
+      const score = adjConf + Math.min(24, words * 2) + (solvable ? 35 : 0);
+      return { text, conf: adjConf, alnum, words, solvable, score };
+    }
+
+    async function runOcrWithPsm(ocrCtx, imgUrl, psm, onLog) {
       if (ocrCtx.mode === "worker" && ocrCtx.worker) {
+        if (typeof ocrCtx.worker.setParameters === "function") {
+          await ocrCtx.worker.setParameters({ tessedit_pageseg_mode: String(psm) });
+        }
         return withTimeout(
           ocrCtx.worker.recognize(imgUrl),
           30000,
@@ -2277,7 +2474,7 @@
           : { query: q };
         let res = await api("/api/doubt", { method: "POST", body: payload, timeoutMs: 28000 });
 
-        // Fast on-device OCR with auto-orientation (-90°/+90°) & confidence honesty gate
+        // Fast multi-mode on-device OCR (PSM 6 uniform block + PSM 11 sparse grid + Red-channel + Auto-deskew!)
         if (res && res.needsOcr && photo) {
           setOcrStatus("Enhancing photo & starting fast scanner…");
           const onLog = (m) => {
@@ -2294,32 +2491,59 @@
             "Scanner download timed out. Please check internet or type the question below."
           );
 
-          let best = { text: "", conf: 0, alnum: 0, words: 0, score: 0, deg: 0 };
-          try {
-            const url0 = await preprocessImageForOcr(photo.dataUrl, 0);
-            const r0 = ocrQualityScore(await runSingleOcr(ocrCtx, url0, onLog));
-            best = { ...r0, deg: 0 };
+          let best = { text: "", conf: 0, alnum: 0, words: 0, solvable: false, score: 0, deg: 0 };
+          const tryCandidate = async (deg, mode, psm) => {
+            const prep = await preprocessImageForOcr(photo.dataUrl, deg, mode);
+            const r = ocrQualityScore(await runOcrWithPsm(ocrCtx, prep.url, psm, onLog));
+            if (r.score > best.score) best = { ...r, deg };
+            return prep;
+          };
 
-            // Auto-try -90° / +90° for sideways camera photos when confidence is low!
-            if (best.conf < 62) {
-              for (const deg of [-90, 90]) {
-                setOcrStatus(`Auto-checking rotated photo (${deg > 0 ? "+90°" : "−90°"})…`);
-                const urlR = await preprocessImageForOcr(photo.dataUrl, deg);
-                const rR = ocrQualityScore(await runSingleOcr(ocrCtx, urlR, onLog));
-                if (rR.score > best.score) best = { ...rR, deg };
-                if (best.conf >= 72) break;
+          try {
+            // Pass 1: PSM 6 (reads screenshots & clean text blocks WAY better than broken default PSM 3!)
+            const p0 = await tryCandidate(0, "luma", 6);
+
+            // Pass 2: If blue/colored ink detected or not yet clearly solvable, try Red-channel + PSM 11 (sparse tables/grids)
+            if (!best.solvable || best.conf < 72) {
+              if (p0.hasBlue) {
+                setOcrStatus("Enhancing colored text in photo…");
+                await tryCandidate(0, "red", 6);
+                await tryCandidate(0, "red", 11);
+              } else {
+                await tryCandidate(0, "luma", 11);
               }
-              if (best.deg !== 0) rotateDoubtPhoto(best.deg);
+            }
+
+            // Pass 3: Auto-deskew tilted camera photos (e.g. phone clicked at an angle!)
+            if (!best.solvable && best.conf < 68 && Math.abs(p0.detectedSkew) >= 6) {
+              setOcrStatus(`Auto-straightening photo (${p0.detectedSkew > 0 ? "+" : ""}${p0.detectedSkew}°)…`);
+              await tryCandidate(p0.detectedSkew, p0.hasBlue ? "red" : "luma", 6);
+              if (!best.solvable) {
+                await tryCandidate(p0.detectedSkew, p0.hasBlue ? "red" : "luma", 11);
+              }
+            }
+
+            // Pass 4: Auto-check ±90° for completely sideways camera photos
+            if (!best.solvable && best.conf < 58) {
+              for (const deg of [-90, 90]) {
+                setOcrStatus(`Checking rotated photo (${deg > 0 ? "+90°" : "−90°"})…`);
+                await tryCandidate(deg, p0.hasBlue ? "red" : "luma", 6);
+                if (best.solvable && best.conf >= 65) break;
+              }
             }
           } catch (ocrErr) {
             ocrWorkerPromise = null;
             throw ocrErr;
           }
 
+          if (best.deg !== 0) {
+            rotateDoubtPhoto(best.deg);
+          }
+
           const extracted = best.text;
           if (extracted.length < 3 || best.alnum < 3) {
             $("doubtAnswerWrap").classList.add("hidden");
-            setOcrStatus("Clear text nahi mila — photo ko seedha karein, bright light mein sirf question crop karein, ya text box me likhein.", true);
+            setOcrStatus("Clear text nahi mila — photo ko ↺/↻ ya Straighten slider se seedha karein, bright light me sirf question crop karein, ya text box me likhein.", true);
             toast("Unclear photo — retake or type", true);
             input.focus();
             return;
@@ -2327,9 +2551,9 @@
 
           input.value = extracted;
           // Honesty gate: NEVER guess wrong answers from low-confidence noisy camera OCR!
-          if (best.conf < 55) {
+          if (!best.solvable && (best.conf < 58 || best.words < 2)) {
             $("doubtAnswerWrap").classList.add("hidden");
-            setOcrStatus(`Photo text thoda unclear hai (${Math.round(best.conf)}% clarity). Galat answer se bachne ke liye upar box me question check/edit karke 'Solve Answer →' dabayein.`, true);
+            setOcrStatus(`Photo clarity kam hai (${Math.round(best.conf)}%). Galat answer se bachne ke liye upar box me question check/edit karke 'Solve Answer →' dabayein (ya Straighten slider se seedha karein).`, true);
             toast("Check/edit text before solving", true);
             input.focus();
             return;
@@ -2347,7 +2571,7 @@
           toast(`Solved! (${res.detectedSubject})`);
         }
       } catch (err) {
-        setOcrStatus(err.message || "Could not read photo. Please rotate/crop or type the question below.", true);
+        setOcrStatus(err.message || "Could not read photo. Please straighten/crop or type the question below.", true);
         toast("Scan issue: " + (err.message || "Try typing question"), true);
       } finally {
         btn.disabled = false;
@@ -2368,13 +2592,24 @@
     $("btnDoubtUpload")?.addEventListener("click", () => $("doubtPhotoInput")?.click());
     $("btnRotateDoubtLeft")?.addEventListener("click", () => rotateDoubtPhoto(-90));
     $("btnRotateDoubtRight")?.addEventListener("click", () => rotateDoubtPhoto(90));
+    $("doubtTiltSlider")?.addEventListener("input", (e) => {
+      const tilt = parseInt(e.target.value, 10) || 0;
+      const valEl = $("doubtTiltVal");
+      if (valEl) valEl.textContent = `${tilt}°`;
+    });
+    $("doubtTiltSlider")?.addEventListener("change", (e) => {
+      const photo = state.doubtPhoto;
+      if (!photo) return;
+      const tilt = parseInt(e.target.value, 10) || 0;
+      applyDoubtTransform(photo.rot90 || 0, tilt);
+    });
     $("doubtCameraInput")?.addEventListener("change", (e) => handleDoubtPhotoSelected(e.target.files?.[0]));
     $("doubtPhotoInput")?.addEventListener("change", (e) => handleDoubtPhotoSelected(e.target.files?.[0]));
     $("btnRemoveDoubtPhoto")?.addEventListener("click", clearDoubtPhoto);
     $("btnAskDoubt").addEventListener("click", askDoubt);
     $("btnClearDoubt").addEventListener("click", clearAllDoubt);
     $("btnClearDoubtResult")?.addEventListener("click", clearAllDoubt);
-    $("btnPrintDoubt").addEventListener("click", () => window.print());
+    // btnPrintDoubt wired once below to printElement()
     $("doubtExamples").addEventListener("click", (e) => {
       const chip = e.target.closest(".chip");
       if (!chip) return;
@@ -2899,7 +3134,7 @@
     </header>
     ${clone.innerHTML}
     <footer class="print-foot">
-      <span>Abhyas AI v3.0.1</span>
+      <span>Abhyas AI v2.1 Final</span>
       <span>Designed &amp; Developed by <strong>Shubham Sharma</strong></span>
     </footer>
   </main>
@@ -3241,7 +3476,7 @@
         toast("Copy not supported here — use Save / Print PDF", true);
       }
     });
-    $("btnClearNotes")?.addEventListener("click", () => {
+    const clearAllNotes = () => {
       lastNotesText = "";
       $("notesKeyPoints").innerHTML = "";
       $("notesFlashcards").innerHTML = "";
@@ -3250,9 +3485,15 @@
       $("notesOutputCard").classList.add("hidden");
       $("notesExam")?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast("Notes cleared!");
-    });
-    $("btnDownloadNotes")?.addEventListener("click", () => {
+    };
+    $("btnClearNotes")?.addEventListener("click", clearAllNotes);
+    $("btnClearNotesBottom")?.addEventListener("click", clearAllNotes);
+    $("btnPrintNotesBottom")?.addEventListener("click", () => {
       printElement("notesOutputCard", $("notesOutputTitle").textContent || "Abhyas AI Study Notes");
+    });
+    $("btnNotesTop")?.addEventListener("click", () => {
+      $("viewNotes")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
     // Browser / Android Hardware Back Button Handling (never accidentally close the site!)

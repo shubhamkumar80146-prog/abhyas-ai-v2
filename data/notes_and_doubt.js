@@ -218,11 +218,11 @@ function reverseNum(n) {
 
 function trySolveNumberAnalogy(rawText) {
   const cleaned = cleanOcrText(rawText);
-  // Matches: 24 : 416 :: 42 : ?   |  24 : 416 : : 42 : ?  |  OCR quirks 24: 416: 42: 7  |  24: 416 42 ?
+  // Matches: 24 : 416 :: 42 : ?  |  24:416::42: 27  |  24: 416: 42: 7  |  24: 416 42 ?
   const m =
-    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*[:;=]\s*(\d+)\s*[:;]?\s*\??/i) ||
+    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*[:;=]\s*(\d+)\s*[:;]?\s*(?:\?|27|7|2)?(?:\s|$|[a-dA-D][)\].])/i) ||
     cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s+as\s+(\d+)\s*[:;]?\s*\??/i) ||
-    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(?:\?|7|2)\b/i) ||
+    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(?:\?|27|7|2)\b/i) ||
     cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s+(\d+)\s*[:;]?\s*\?/i);
   if (!m) return null;
   const A = Number(m[1]), B = Number(m[2]), C = Number(m[3]);
@@ -324,10 +324,30 @@ function trySolveNumberAnalogy(rawText) {
 }
 
 function trySolveMatrixGrid(rawText) {
-  const cleaned = cleanOcrText(rawText);
-  if (!/\?|missing|grid|matrix/i.test(cleaned) && !cleaned.includes("|")) return null;
-  const nums = (cleaned.match(/-?\d+/g) || []).map(Number);
-  // Expect 8 known numbers for a 3x3 matrix with '?' at end (or 9 numbers if user replaced '?' with 0/omitted)
+  let cleaned = cleanOcrText(rawText);
+  const hasGridMarkers = /[\|\[\]\{\}]|\?|missing|grid|matrix/i.test(cleaned);
+  if (!hasGridMarkers) return null;
+  // Normalize OCR-glitched pipe characters between digits (e.g., "12] 8", "6|713", "9} 12")
+  cleaned = cleaned.replace(/[\[\]\{\}]/g, "|");
+  // Ignore common header digits like "Top 5 Reasoning"
+  cleaned = cleaned.replace(/\btop\s*\d+\b/gi, " ");
+  const numsRaw = cleaned.match(/-?\d+/g) || [];
+  let nums = numsRaw.map(Number);
+
+  // If OCR fused a pipe into '1' (e.g., '7|3' -> '713' yielding 7 numbers instead of 8), try splitting 3-digit tokens with middle '1'
+  if (nums.length === 7) {
+    const fixed = [];
+    let splitUsed = false;
+    for (const s of numsRaw) {
+      if (!splitUsed && /^\d1\d$/.test(s)) {
+        fixed.push(Number(s[0]), Number(s[2]));
+        splitUsed = true;
+      } else {
+        fixed.push(Number(s));
+      }
+    }
+    if (fixed.length === 8) nums = fixed;
+  }
   if (nums.length !== 8) return null;
   const [a1, a2, a3, b1, b2, b3, c1, c2] = nums;
 
