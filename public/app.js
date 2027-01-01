@@ -387,13 +387,10 @@
       dot.className = "status-dot online";
       if (h.aiMode === "live_ai") {
         txt.textContent = "Live AI Ready";
-        $("bankInfoText").textContent = `Live AI (${h.aiProvider}) + ${state.questionCount} VVI questions`;
       } else if (state.clientStorage) {
         txt.textContent = `Live • ${state.questionCount}Q`;
-        $("bankInfoText").textContent = `Verified VVI Bank (${state.questionCount}Q • ≥10Q/Subject) + 1000+ Engine`;
       } else {
         txt.textContent = `Backend Live • ${state.questionCount}Q`;
-        $("bankInfoText").textContent = `SQLite Bank (${state.questionCount}+ Q • ≥10Q/Subject) + Dynamic Engine`;
       }
     } catch {
       state.backendOnline = false;
