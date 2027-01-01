@@ -1800,7 +1800,7 @@
     $("btnClearHistory").addEventListener("click", () => {
       openModal({
         title: "Clear All History?",
-        message: "Kya aap SQLite backend se poori test history aur lifetime analytics delete karna chahte hain?",
+        message: "This will permanently delete all saved test history and analytics.",
         confirmLabel: "Delete All",
         danger: true,
         onConfirm: async () => {
@@ -2267,6 +2267,16 @@
         return;
       }
       const html = buildPrintableHTML(title, target);
+
+      // Inside Abhyas AI Android APK: use native Android PrintManager (supports Save as PDF & Printers)
+      if (window.AbhyasNative && typeof window.AbhyasNative.printHtml === "function") {
+        try {
+          window.AbhyasNative.printHtml(html, String(title || "Abhyas AI"));
+          toast("Opening Print / Save PDF…");
+          return;
+        } catch {}
+      }
+
       try {
         const oldFrame = document.getElementById("abhyasPrintFrame");
         if (oldFrame) oldFrame.remove();
@@ -2302,10 +2312,10 @@
         };
         iframe.onload = trigger;
         window.setTimeout(trigger, 350);
-        toast("Print preview khul raha hai…");
+        toast("Opening Print / Save PDF…");
       } catch {
         try { window.print(); } catch {
-          toast("Print blocked — 'Download' button se save karke print karein!", true);
+          toast("Print blocked — use Download to save the sheet!", true);
         }
       }
     }
@@ -2313,10 +2323,19 @@
     function downloadPrintableHTML(elementId, filename, title) {
       const target = $(elementId);
       if (!target || target.classList.contains("hidden")) {
-        toast("Pehle notes generate karein!", true);
+        toast("Generate notes first!", true);
         return;
       }
       const html = buildPrintableHTML(title, target);
+
+      // Inside Abhyas AI Android APK: save directly to public Downloads folder via MediaStore
+      if (window.AbhyasNative && typeof window.AbhyasNative.saveFile === "function") {
+        try {
+          window.AbhyasNative.saveFile(html, String(filename || "abhyas-ai-notes.html"));
+          return;
+        } catch {}
+      }
+
       const blob = new Blob([html], { type: "text/html;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -2326,7 +2345,7 @@
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      toast("Print-ready HTML sheet downloaded!");
+      toast("Notes sheet downloaded!");
     }
 
     // ==================== STUDY NOTES GENERATOR ====================

@@ -525,7 +525,7 @@ function generateStudyNotes({ exam, subject, topic, language, dbRows }) {
   const keyPoints = pairs.map((p) => p.text);
 
   return {
-    source: "Verified VVI Notes + SQLite Bank",
+    source: "Verified VVI Notes",
     title,
     exam,
     subject: cleanSubj,
