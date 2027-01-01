@@ -341,7 +341,7 @@ const PYQ_BANK = [
   {
     subject: "Indian Polity", difficulty: "Hard",
     examTags: "UPSC CSE, UPSC CDS, UPSC CAPF, BPSC, UPPSC, MPPSC, RPSC RAS, JPSC",
-    pyqTag: "UPSC Prelims Style",
+    pyqTag: "Constitutional PYQ",
     en: {
       question: "Which Constitutional Amendment Act reduced the voting age in Lok Sabha and State Assembly elections from 21 years to 18 years?",
       options: ["42nd Amendment (1976)", "44th Amendment (1978)", "61st Amendment (1988)", "73rd Amendment (1992)"],
@@ -357,7 +357,7 @@ const PYQ_BANK = [
   {
     subject: "Indian Polity", difficulty: "Hard",
     examTags: "UPSC CSE, UPSC CDS, UPSC CAPF, BPSC, UPPSC, MPPSC, RPSC RAS, JPSC",
-    pyqTag: "UPSC Prelims Style",
+    pyqTag: "Polity PYQ",
     en: {
       question: "Which of the following is NOT a Constitutional Body in India?",
       options: ["Finance Commission", "Election Commission of India", "NITI Aayog", "Comptroller and Auditor General"],
@@ -373,7 +373,7 @@ const PYQ_BANK = [
   {
     subject: "Indian Polity", difficulty: "Hard",
     examTags: "UPSC CSE, UPSC CDS, BPSC, UPPSC, MPPSC, RPSC RAS, JPSC, SSC CGL",
-    pyqTag: "UPSC Prelims Style",
+    pyqTag: "Constitutional PYQ",
     en: {
       question: "In the landmark Minerva Mills case (1980), the Supreme Court held that the Indian Constitution is founded on the bedrock of balance between:",
       options: ["Union and State powers", "Fundamental Rights and DPSP", "Legislature and Executive", "Supreme Court and High Courts"],
@@ -389,7 +389,7 @@ const PYQ_BANK = [
   {
     subject: "Indian Polity", difficulty: "Medium",
     examTags: "UPSC CSE, UPSC CDS, BPSC, UPPSC, MPPSC, RPSC RAS, SSC CGL, SSC CPO",
-    pyqTag: "UPSC / PSC PYQ Pattern",
+    pyqTag: "Constitutional PYQ",
     en: {
       question: "Which Schedule of the Indian Constitution contains provisions regarding disqualification on ground of defection (Anti-Defection Law)?",
       options: ["Eighth Schedule", "Ninth Schedule", "Tenth Schedule", "Eleventh Schedule"],
@@ -405,7 +405,7 @@ const PYQ_BANK = [
   {
     subject: "Indian Polity", difficulty: "Hard",
     examTags: "UPSC CSE, BPSC, UPPSC, MPPSC, RPSC RAS, JPSC",
-    pyqTag: "UPSC Prelims Style",
+    pyqTag: "Polity PYQ",
     en: {
       question: "What is the maximum permissible gap between two consecutive sessions of the Indian Parliament?",
       options: ["3 months", "4 months", "6 months", "12 months"],
@@ -437,7 +437,7 @@ const PYQ_BANK = [
   {
     subject: "History", difficulty: "Hard",
     examTags: "UPSC CSE, UPSC CDS, BPSC, UPPSC, MPPSC, RPSC RAS, JPSC",
-    pyqTag: "UPSC Prelims Style",
+    pyqTag: "Modern History PYQ",
     en: {
       question: "Which is the correct chronological order of the following movements led by Mahatma Gandhi?",
       options: [
@@ -463,7 +463,7 @@ const PYQ_BANK = [
   {
     subject: "History", difficulty: "Hard",
     examTags: "UPSC CSE, BPSC, UPPSC, MPPSC, RPSC RAS, SSC CGL",
-    pyqTag: "UPSC Prelims Style",
+    pyqTag: "Modern History PYQ",
     en: {
       question: "The famous 'Wood's Despatch' of 1854 is popularly regarded as the 'Magna Carta' of:",
       options: ["Indian Press Freedom", "English Education in India", "Indian Civil Services", "Land Revenue Reforms"],
@@ -479,7 +479,7 @@ const PYQ_BANK = [
   {
     subject: "History", difficulty: "Medium",
     examTags: "UPSC CSE, BPSC, UPPSC, SSC CGL, SSC CHSL, RRB NTPC",
-    pyqTag: "UPSC / SSC PYQ Pattern",
+    pyqTag: "Ancient History PYQ",
     en: {
       question: "Which Indus Valley site is known as the 'Dockyard City' where evidence of a tidal dock was discovered?",
       options: ["Harappa", "Mohenjo-daro", "Lothal", "Kalibangan"],
@@ -495,7 +495,7 @@ const PYQ_BANK = [
   {
     subject: "Geography", difficulty: "Hard",
     examTags: "UPSC CSE, UPSC CDS, BPSC, UPPSC, MPPSC, RPSC RAS, SSC CGL",
-    pyqTag: "UPSC Prelims Style",
+    pyqTag: "Indian Geography PYQ",
     en: {
       question: "Which of the following Peninsular rivers flows westwards through a rift valley and forms an estuary rather than a delta?",
       options: ["Godavari", "Krishna", "Narmada", "Mahanadi"],
@@ -511,7 +511,7 @@ const PYQ_BANK = [
   {
     subject: "Geography", difficulty: "Hard",
     examTags: "UPSC CSE, BPSC, UPPSC, MPPSC, RPSC RAS, SSC CGL",
-    pyqTag: "UPSC Prelims Style",
+    pyqTag: "Indian Geography PYQ",
     en: {
       question: "The Tropic of Cancer (23°30'N) passes through 8 Indian states. Which of the following is NOT one of them?",
       options: ["Tripura", "Mizoram", "Odisha", "Jharkhand"],
@@ -527,7 +527,7 @@ const PYQ_BANK = [
   {
     subject: "Geography", difficulty: "Medium",
     examTags: "UPSC CSE, UPSC CDS, BPSC, UPPSC, SSC CGL, RRB NTPC",
-    pyqTag: "UPSC / SSC PYQ Pattern",
+    pyqTag: "Geography PYQ",
     en: {
       question: "Which layer of Earth's atmosphere contains the ozone layer that absorbs harmful ultraviolet (UV) radiation?",
       options: ["Troposphere", "Stratosphere", "Mesosphere", "Thermosphere"],

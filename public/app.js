@@ -417,7 +417,15 @@
       }
       return {
         question: `${q.hi.question}\n${q.en.question}`,
-        options: q.hi.options.map((h, i) => (h === q.en.options[i] ? h : `${h} / ${q.en.options[i]}`)),
+        options: q.hi.options.map((h, i) => {
+          const hs = String(h || "").trim();
+          const es = String(q.en.options[i] || "").trim();
+          const hl = hs.toLowerCase();
+          const el = es.toLowerCase();
+          if (!es || hl === el || hl.includes(`(${el})`) || hl.includes(el)) return hs;
+          if (el.includes(hl)) return es;
+          return `${hs} / ${es}`;
+        }),
         explanation: `${q.hi.explanation}\n\n${q.en.explanation}`
       };
     }
@@ -2537,7 +2545,13 @@
           }
 
           if (best.deg !== 0) {
-            rotateDoubtPhoto(best.deg);
+            if (Math.abs(best.deg) === 90 || Math.abs(best.deg) === 180) {
+              rotateDoubtPhoto(best.deg);
+            } else {
+              const cur = state.doubtPhoto;
+              const rawTilt = (cur?.tilt || 0) + best.deg;
+              applyDoubtTransform(cur?.rot90 || 0, rawTilt);
+            }
           }
 
           const extracted = best.text;
@@ -2568,7 +2582,11 @@
         if (res && res.answer) {
           showDoubtResult(res);
           loadRecentDoubts();
-          toast(`Solved! (${res.detectedSubject})`);
+          if (res.source === "Abhyas Guidance Engine") {
+            toast("No exact match — straighten photo or edit text", true);
+          } else {
+            toast(`Solved! (${res.detectedSubject})`);
+          }
         }
       } catch (err) {
         setOcrStatus(err.message || "Could not read photo. Please straighten/crop or type the question below.", true);
