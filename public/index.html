@@ -620,7 +620,10 @@
             <div class="doubt-answer-head">
               <span class="tag-pill tag-subj" id="doubtDetectedSubj">Auto-Detected</span>
               <span class="tag-pill" id="doubtSource">Smart AI</span>
-              <button class="btn btn-ghost btn-sm no-print" id="btnPrintDoubt" type="button" style="margin-left:auto;">Print</button>
+              <div class="no-print" style="margin-left:auto;display:flex;gap:6px;align-items:center;">
+                <button class="btn btn-ghost btn-sm" id="btnPrintDoubt" type="button">Print</button>
+                <button class="btn btn-secondary btn-sm" id="btnClearDoubtResult" type="button">Clear</button>
+              </div>
             </div>
             <div class="doubt-q-echo" id="doubtEcho"></div>
             <div class="doubt-ans-box">
@@ -754,6 +757,7 @@
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;" class="no-print">
               <button class="btn btn-secondary btn-sm" id="btnCopyNotes" type="button">Copy</button>
+              <button class="btn btn-secondary btn-sm" id="btnClearNotes" type="button">Clear</button>
               <button class="btn btn-primary btn-sm" id="btnPrintNotes" type="button">Save / Print PDF</button>
             </div>
           </div>

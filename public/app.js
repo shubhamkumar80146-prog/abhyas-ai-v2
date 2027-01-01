@@ -2091,33 +2091,44 @@
       img.src = photo.dataUrl;
     }
 
-    function preprocessImageForOcr(dataUrl) {
+    function preprocessImageForOcr(dataUrl, rotateDeg = 0) {
       return new Promise((resolve) => {
         const img = new Image();
         img.onerror = () => resolve(dataUrl);
         img.onload = () => {
           try {
-            let w = img.naturalWidth || img.width;
-            let h = img.naturalHeight || img.height;
+            const swap = Math.abs(rotateDeg) % 180 === 90;
+            let rawW = img.naturalWidth || img.width;
+            let rawH = img.naturalHeight || img.height;
+            let drawW = rawW;
+            let drawH = rawH;
             // Upscale smaller screenshots so digits, colons (::) and '?' stay razor-sharp for OCR
-            const maxSide = Math.max(w, h);
+            const maxSide = Math.max(rawW, rawH);
             if (maxSide > 0 && maxSide < 1100) {
               const scale = Math.min(2.2, 1100 / maxSide);
-              w = Math.round(w * scale);
-              h = Math.round(h * scale);
+              drawW = Math.round(rawW * scale);
+              drawH = Math.round(rawH * scale);
             }
+            const pad = 24;
+            const outW = (swap ? drawH : drawW) + pad * 2;
+            const outH = (swap ? drawW : drawH) + pad * 2;
             const canvas = document.createElement("canvas");
-            canvas.width = w;
-            canvas.height = h;
+            canvas.width = outW;
+            canvas.height = outH;
             const ctx = canvas.getContext("2d");
             ctx.fillStyle = "#FFFFFF";
-            ctx.fillRect(0, 0, w, h);
-            ctx.drawImage(img, 0, 0, w, h);
-            const imgData = ctx.getImageData(0, 0, w, h);
+            ctx.fillRect(0, 0, outW, outH);
+            ctx.save();
+            ctx.translate(outW / 2, outH / 2);
+            if (rotateDeg) ctx.rotate((rotateDeg * Math.PI) / 180);
+            ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+            ctx.restore();
+
+            const imgData = ctx.getImageData(0, 0, outW, outH);
             const d = imgData.data;
             // Histogram min/max stretch grayscale so pastel/pink/dark-blue backgrounds read clearly
             let minL = 255, maxL = 0;
-            const lumArr = new Uint8Array(w * h);
+            const lumArr = new Uint8Array(outW * outH);
             for (let i = 0, p = 0; i < d.length; i += 4, p++) {
               const lum = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
               lumArr[p] = lum;
@@ -2127,7 +2138,7 @@
             const range = Math.max(40, maxL - minL);
             for (let i = 0, p = 0; i < d.length; i += 4, p++) {
               let v = ((lumArr[p] - minL) * 255) / range;
-              v = Math.max(0, Math.min(255, (v - 128) * 1.25 + 128));
+              v = Math.max(0, Math.min(255, (v - 128) * 1.28 + 128));
               d[i] = d[i + 1] = d[i + 2] = v;
             }
             ctx.putImageData(imgData, 0, 0);
@@ -2183,6 +2194,20 @@
       if (btn && !btn.disabled) btn.textContent = "Solve Answer →";
     }
 
+    function clearAllDoubt() {
+      $("doubtInput").value = "";
+      clearDoubtPhoto();
+      $("doubtAnswerWrap").classList.add("hidden");
+      ["doubtEcho", "doubtAnsText", "doubtExpText", "doubtTipText", "doubtRelatedList"].forEach((id) => {
+        const el = $(id);
+        if (el) el.innerHTML = "";
+      });
+      $("doubtTipText")?.classList.add("hidden");
+      $("doubtRelatedWrap")?.classList.add("hidden");
+      $("doubtInput").focus();
+      toast("Doubt cleared!");
+    }
+
     async function handleDoubtPhotoSelected(file) {
       if (!file) return;
       try {
@@ -2199,6 +2224,38 @@
         clearDoubtPhoto();
         toast(err.message || "Could not load photo", true);
       }
+    }
+
+    function cleanExtractedText(raw) {
+      return String(raw || "")
+        .replace(/\u00a0/g, " ")
+        .replace(/[ \t]+/g, " ")
+        .replace(/\n{2,}/g, "\n")
+        .trim()
+        .slice(0, 800);
+    }
+
+    function ocrQualityScore(ocrRes) {
+      const text = cleanExtractedText(ocrRes?.data?.text || "");
+      const conf = Number(ocrRes?.data?.confidence) || 0;
+      const alnum = (text.match(/[a-zA-Z0-9]/g) || []).length;
+      const words = (text.match(/[a-zA-Z]{2,}|\d+/g) || []).length;
+      return { text, conf, alnum, words, score: conf + Math.min(20, words * 1.5) };
+    }
+
+    async function runSingleOcr(ocrCtx, imgUrl, onLog) {
+      if (ocrCtx.mode === "worker" && ocrCtx.worker) {
+        return withTimeout(
+          ocrCtx.worker.recognize(imgUrl),
+          30000,
+          "Photo scan timed out. Please rotate/crop closer or type the question below."
+        );
+      }
+      return withTimeout(
+        ocrCtx.Tesseract.recognize(imgUrl, "eng", { logger: onLog }),
+        35000,
+        "Photo scan timed out. Please rotate/crop closer or type the question below."
+      );
     }
 
     async function askDoubt() {
@@ -2220,7 +2277,7 @@
           : { query: q };
         let res = await api("/api/doubt", { method: "POST", body: payload, timeoutMs: 28000 });
 
-        // Fast on-device OCR using quantized 2.8MB best_int English model (4x faster on mobile!)
+        // Fast on-device OCR with auto-orientation (-90°/+90°) & confidence honesty gate
         if (res && res.needsOcr && photo) {
           setOcrStatus("Enhancing photo & starting fast scanner…");
           const onLog = (m) => {
@@ -2231,43 +2288,53 @@
               setOcrStatus(`Reading question from photo… ${Math.round(m.progress * 100)}%`);
             }
           };
-          const enhancedUrl = await preprocessImageForOcr(photo.dataUrl);
           const ocrCtx = await withTimeout(
             getOcrWorker(onLog),
             30000,
             "Scanner download timed out. Please check internet or type the question below."
           );
-          let ocrRes;
+
+          let best = { text: "", conf: 0, alnum: 0, words: 0, score: 0, deg: 0 };
           try {
-            if (ocrCtx.mode === "worker" && ocrCtx.worker) {
-              ocrRes = await withTimeout(
-                ocrCtx.worker.recognize(enhancedUrl),
-                30000,
-                "Photo scan timed out. Please rotate/crop closer or type the question below."
-              );
-            } else {
-              ocrRes = await withTimeout(
-                ocrCtx.Tesseract.recognize(enhancedUrl, "eng", { logger: onLog }),
-                35000,
-                "Photo scan timed out. Please rotate/crop closer or type the question below."
-              );
+            const url0 = await preprocessImageForOcr(photo.dataUrl, 0);
+            const r0 = ocrQualityScore(await runSingleOcr(ocrCtx, url0, onLog));
+            best = { ...r0, deg: 0 };
+
+            // Auto-try -90° / +90° for sideways camera photos when confidence is low!
+            if (best.conf < 62) {
+              for (const deg of [-90, 90]) {
+                setOcrStatus(`Auto-checking rotated photo (${deg > 0 ? "+90°" : "−90°"})…`);
+                const urlR = await preprocessImageForOcr(photo.dataUrl, deg);
+                const rR = ocrQualityScore(await runSingleOcr(ocrCtx, urlR, onLog));
+                if (rR.score > best.score) best = { ...rR, deg };
+                if (best.conf >= 72) break;
+              }
+              if (best.deg !== 0) rotateDoubtPhoto(best.deg);
             }
           } catch (ocrErr) {
             ocrWorkerPromise = null;
             throw ocrErr;
           }
-          const extracted = String(ocrRes?.data?.text || "")
-            .replace(/\u00a0/g, " ")
-            .replace(/[ \t]+/g, " ")
-            .replace(/\n{2,}/g, "\n")
-            .trim()
-            .slice(0, 800);
-          if (extracted.length < 3) {
-            setOcrStatus("Clear text nahi mila — photo ko ↺/↻ se seedha karein, bright light mein crop karein, ya text box mein likhein.", true);
-            toast("Unclear photo — rotate/retake or type", true);
+
+          const extracted = best.text;
+          if (extracted.length < 3 || best.alnum < 3) {
+            $("doubtAnswerWrap").classList.add("hidden");
+            setOcrStatus("Clear text nahi mila — photo ko seedha karein, bright light mein sirf question crop karein, ya text box me likhein.", true);
+            toast("Unclear photo — retake or type", true);
+            input.focus();
             return;
           }
+
           input.value = extracted;
+          // Honesty gate: NEVER guess wrong answers from low-confidence noisy camera OCR!
+          if (best.conf < 55) {
+            $("doubtAnswerWrap").classList.add("hidden");
+            setOcrStatus(`Photo text thoda unclear hai (${Math.round(best.conf)}% clarity). Galat answer se bachne ke liye upar box me question check/edit karke 'Solve Answer →' dabayein.`, true);
+            toast("Check/edit text before solving", true);
+            input.focus();
+            return;
+          }
+
           q = extracted;
           setOcrStatus("Text read! Solving question…");
           res = await api("/api/doubt", { method: "POST", body: { query: q }, timeoutMs: 22000 });
@@ -2305,12 +2372,8 @@
     $("doubtPhotoInput")?.addEventListener("change", (e) => handleDoubtPhotoSelected(e.target.files?.[0]));
     $("btnRemoveDoubtPhoto")?.addEventListener("click", clearDoubtPhoto);
     $("btnAskDoubt").addEventListener("click", askDoubt);
-    $("btnClearDoubt").addEventListener("click", () => {
-      $("doubtInput").value = "";
-      clearDoubtPhoto();
-      $("doubtAnswerWrap").classList.add("hidden");
-      $("doubtInput").focus();
-    });
+    $("btnClearDoubt").addEventListener("click", clearAllDoubt);
+    $("btnClearDoubtResult")?.addEventListener("click", clearAllDoubt);
     $("btnPrintDoubt").addEventListener("click", () => window.print());
     $("doubtExamples").addEventListener("click", (e) => {
       const chip = e.target.closest(".chip");
@@ -2836,7 +2899,7 @@
     </header>
     ${clone.innerHTML}
     <footer class="print-foot">
-      <span>Abhyas AI v3.0.0</span>
+      <span>Abhyas AI v3.0.1</span>
       <span>Designed &amp; Developed by <strong>Shubham Sharma</strong></span>
     </footer>
   </main>
@@ -3177,6 +3240,16 @@
       } catch {
         toast("Copy not supported here — use Save / Print PDF", true);
       }
+    });
+    $("btnClearNotes")?.addEventListener("click", () => {
+      lastNotesText = "";
+      $("notesKeyPoints").innerHTML = "";
+      $("notesFlashcards").innerHTML = "";
+      $("notesOutputTitle").textContent = "Study Notes";
+      $("notesOutputMeta").textContent = "";
+      $("notesOutputCard").classList.add("hidden");
+      $("notesExam")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast("Notes cleared!");
     });
     $("btnDownloadNotes")?.addEventListener("click", () => {
       printElement("notesOutputCard", $("notesOutputTitle").textContent || "Abhyas AI Study Notes");

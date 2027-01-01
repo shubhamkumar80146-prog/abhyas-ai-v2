@@ -565,7 +565,12 @@ function solveDoubtFromBank(query, dbRows) {
   for (const [k, v] of Object.entries(HINGLISH_ALIASES)) {
     if (expanded.includes(k)) expanded += ` ${v}`;
   }
-  const stopWords = new Set(["what", "which", "who", "when", "where", "how", "is", "are", "the", "of", "in", "to", "a", "an", "for", "on", "and", "or", "kya", "hai", "hain", "ka", "ki", "ke", "ko", "se", "me", "mein", "kaun", "kab", "kaha", "kitna", "kaise", "batao", "btao", "tell", "me", "explain", "answer", "question"]);
+  const stopWords = new Set([
+    "what", "which", "who", "when", "where", "how", "is", "are", "the", "of", "in", "to", "a", "an", "for", "on", "and", "or", "by", "from", "with", "that", "this", "was", "were", "will", "not", "be",
+    "kya", "hai", "hain", "ka", "ki", "ke", "ko", "se", "me", "mein", "kaun", "kab", "kaha", "kitna", "kaise", "batao", "btao", "tell", "explain", "answer", "question", "questions",
+    "reasoning", "math", "maths", "top", "only", "types", "always", "asked", "follow", "like", "share", "subscribe", "option", "options", "correct", "find", "select", "choose", "missing", "number", "numbers", "value", "related", "given",
+    "abhyas", "camera", "upload", "photo", "scan", "notes", "history", "home", "clear", "remove", "solve", "doubt", "type"
+  ]);
   const tokens = Array.from(new Set(
     expanded
       .replace(/[^\p{L}\p{N}\s]/gu, " ")
@@ -574,16 +579,27 @@ function solveDoubtFromBank(query, dbRows) {
   ));
 
   const scored = dbRows.map((row) => {
-    const hay = `${row.q_en} ${row.q_hi} ${row.exp_en} ${row.exp_hi} ${row.opts_en} ${row.opts_hi} ${row.subject}`.toLowerCase();
+    const qHay = `${row.q_en} ${row.q_hi}`.toLowerCase();
+    const fullHay = `${qHay} ${row.exp_en} ${row.exp_hi} ${row.opts_en} ${row.opts_hi}`.toLowerCase();
     let score = 0;
+    let qMatches = 0;
+    let fullMatches = 0;
+    let strongSingle = false;
     for (const tok of tokens) {
-      if (hay.includes(tok)) {
-        score += row.q_en.toLowerCase().includes(tok) || row.q_hi.toLowerCase().includes(tok) ? 4 : 2;
+      if (qHay.includes(tok)) {
+        score += tok.length >= 6 ? 5 : 4;
+        qMatches += 1;
+        fullMatches += 1;
+        if (tok.length >= 8 && !/^\d+$/.test(tok)) strongSingle = true;
+      } else if (fullHay.includes(tok)) {
+        score += 2;
+        fullMatches += 1;
       }
     }
-    if (row.subject === detectedSubject) score += 1.5;
-    return { row, score };
-  }).filter((x) => x.score >= 4).sort((a, b) => b.score - a.score);
+    if (row.subject === detectedSubject && qMatches > 0) score += 1.5;
+    const isGenuine = (qMatches >= 2 && score >= 8) || (qMatches >= 1 && fullMatches >= 2 && score >= 8.5) || (strongSingle && score >= 6.5) || (tokens.length === 1 && qMatches === 1 && tokens[0].length >= 7);
+    return { row, score, isGenuine };
+  }).filter((x) => x.isGenuine).sort((a, b) => b.score - a.score);
 
   if (scored.length > 0) {
     const best = scored[0].row;
