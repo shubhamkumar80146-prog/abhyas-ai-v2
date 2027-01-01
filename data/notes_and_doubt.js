@@ -218,8 +218,11 @@ function reverseNum(n) {
 
 function trySolveNumberAnalogy(rawText) {
   const cleaned = cleanOcrText(rawText);
-  // Matches: 24 : 416 :: 42 : ?   or  24:416::42:?   or  24 ; 416 :: 42 ; ?
-  const m = cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*(?:::|;;|=|as)\s*(\d+)\s*[:;]?\s*\??/i);
+  // Matches: 24 : 416 :: 42 : ?   |  24 : 416 : : 42 : ?  |  OCR quirk 24: 416: 42: 7
+  const m =
+    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*[:;=]\s*(\d+)\s*[:;]?\s*\??/i) ||
+    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s+as\s+(\d+)\s*[:;]?\s*\??/i) ||
+    cleaned.match(/(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(\d+)\s*[:;]\s*(?:\?|7|2)\b/i);
   if (!m) return null;
   const A = Number(m[1]), B = Number(m[2]), C = Number(m[3]);
   const mcqOpts = extractMcqOptions(cleaned);
@@ -614,7 +617,7 @@ function solveDoubtFromBank(query, dbRows) {
     answer: "Exact match offline bank mein nahi mila — par aap niche se seedhe format mein solve kar sakte hain!",
     explanation:
       `Detected Subject: **${detectedSubject}**.\n` +
-      `Live Vision AI ke bina offline smart solver yeh formats turant step-by-step solve karta hai:\n` +
+      `Abhyas Smart Solver yeh formats turant step-by-step solve karta hai:\n` +
       `• **Number Analogy**: \`24 : 416 :: 42 : ?\`\n` +
       `• **3×3 Missing Grid**: \`9 12 8 | 6 7 3 | 45 95 ?\`\n` +
       `• **Number Series**: \`2, 6, 12, 20, 30, ?\`\n` +

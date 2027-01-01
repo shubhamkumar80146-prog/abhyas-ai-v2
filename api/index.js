@@ -569,7 +569,7 @@ module.exports = async function handler(req, res) {
       return sendJSON(res, 200, {
         status: "ok",
         app: "Abhyas AI",
-        version: "2.3.0",
+        version: "2.4.0",
         runtime: "vercel-serverless",
         storage: "client",
         questionsInBank: BANK_ITEMS.length,
@@ -691,31 +691,151 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // 5. Study Notes Generator (all 11 subjects + optional Live AI)
+    // 5. Study Notes Generator (Exam-Focused: 10/20/30 zero-repeat VVI Q&A + Key Points)
     if (pathname === "/api/notes" && method === "POST") {
       const body = await readJsonBody(req);
       const exam = String(body.exam || "SSC CGL").trim().slice(0, 80);
-      const subject = String(body.subject || "Indian Polity").trim().slice(0, 60);
+      const rawSubj = String(body.subject || "").trim().slice(0, 60);
+      const isExamAll = !rawSubj || rawSubj === "__EXAM_ALL__" || rawSubj === "Mixed Mock";
+      const subject = isExamAll ? "__EXAM_ALL__" : rawSubj;
       const topic = String(body.topic || "").trim().slice(0, 120);
       const language = ["Bilingual", "Hindi", "English"].includes(body.language) ? body.language : "Bilingual";
       const questionCount = Math.min(30, Math.max(5, parseInt(body.questionCount, 10) || 10));
       const excludeHashes = Array.isArray(body.excludeHashes) ? body.excludeHashes.slice(-2500) : [];
 
       if (getAIProvider()) {
-        const prompt = `Create high-yield VVI study revision notes for "${exam}". Subject: "${subject}". Topic: "${topic || "All VVI Topics"}". Language: "${language}". Return ONLY JSON: {"title":"...","keyPoints":["6-10 bullets"],"flashcards":[exactly ${questionCount} objects of {"question":"...","answer":"...","explanation":"..."}]}`;
+        const prompt = isExamAll
+          ? `Create complete high-yield VVI study revision notes covering the full syllabus of "${exam}". Language: "${language}". Return ONLY JSON: {"title":"...","keyPoints":["8-10 concise bullets"],"flashcards":[exactly ${questionCount} objects of {"question":"...","answer":"...","explanation":"..."}]}`
+          : `Create high-yield VVI study revision notes for "${exam}". Subject: "${subject}". Topic: "${topic || "All VVI Topics"}". Language: "${language}". Return ONLY JSON: {"title":"...","keyPoints":["6-10 bullets"],"flashcards":[exactly ${questionCount} objects of {"question":"...","answer":"...","explanation":"..."}]}`;
         const raw = await callLLMText(prompt, true);
         const parsed = extractJSON(raw);
         if (parsed && Array.isArray(parsed.keyPoints) && parsed.keyPoints.length > 0) {
           return sendJSON(res, 200, {
             source: "Live AI Notes",
-            title: String(parsed.title || `${subject} Notes`).slice(0, 140),
-            exam, subject, topic, language, questionCount,
+            title: String(parsed.title || `${exam} – VVI Revision Notes`).slice(0, 140),
+            exam, subject: isExamAll ? exam : subject, topic, language, questionCount,
             generatedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
             keyPoints: parsed.keyPoints.slice(0, 14).map(String),
             flashcards: Array.isArray(parsed.flashcards) ? parsed.flashcards.slice(0, questionCount) : []
           });
         }
       }
+
+      if (isExamAll) {
+        const profile = getExamProfile(exam);
+        const coreSubjects = profile.core.slice();
+        const perSubj = Math.max(1, Math.floor(questionCount / coreSubjects.length));
+        const seenSet = new Set(excludeHashes);
+        const pickedHashes = new Set();
+        const flashcards = [];
+        const keyPoints = [];
+
+        const fmtAns = (hiOpt, enOpt) => {
+          const h = String(hiOpt || "").trim();
+          const e = String(enOpt || "").trim();
+          if (!h) return e;
+          if (!e) return h;
+          const hl = h.toLowerCase(), el = e.toLowerCase();
+          if (hl === el || hl.includes(`(${el})`) || hl.includes(el)) return h;
+          if (el.includes(hl)) return e;
+          return `${h} / ${e}`;
+        };
+
+        // Collect 2 top key points per core subject for a complete, crisp exam revision sheet
+        coreSubjects.forEach((subj) => {
+          const notePack = generateStudyNotes({ exam, subject: subj, topic: "", language, questionCount: perSubj, excludeHashes: Array.from(seenSet), dbRows: BANK_ROWS });
+          if (Array.isArray(notePack.keyPoints)) {
+            notePack.keyPoints.slice(0, 2).forEach((pt) => {
+              keyPoints.push(`[${subj}] ${pt}`);
+            });
+          }
+        });
+
+        // Pick balanced, zero-repeat flashcards strictly across this exam's core syllabus subjects
+        const examLow = exam.toLowerCase();
+        coreSubjects.forEach((subj, idx) => {
+          const target = idx === coreSubjects.length - 1 ? Math.max(perSubj, questionCount - flashcards.length) : perSubj;
+          const subjRows = BANK_ROWS.filter((r) => r.subject === subj);
+          const unseenExact = shuffle(subjRows.filter((r) => !seenSet.has(r.hash) && !pickedHashes.has(r.hash) && String(r.exam_tags || "").toLowerCase().includes(examLow)));
+          const unseenRest = shuffle(subjRows.filter((r) => !seenSet.has(r.hash) && !pickedHashes.has(r.hash) && !String(r.exam_tags || "").toLowerCase().includes(examLow)));
+          const seenFallback = shuffle(subjRows.filter((r) => seenSet.has(r.hash) && !pickedHashes.has(r.hash)));
+          let taken = 0;
+          for (const r of [...unseenExact, ...unseenRest, ...seenFallback]) {
+            if (taken >= target || flashcards.length >= questionCount) break;
+            if (r.hash && pickedHashes.has(r.hash)) continue;
+            if (r.hash) pickedHashes.add(r.hash);
+            let oEn = [], oHi = [];
+            try { oEn = JSON.parse(r.opts_en); } catch {}
+            try { oHi = JSON.parse(r.opts_hi); } catch {}
+            flashcards.push({
+              hash: r.hash || null,
+              subject: r.subject,
+              difficulty: r.difficulty,
+              question: language === "Hindi" ? r.q_hi : language === "English" ? r.q_en : `${r.q_hi}\n${r.q_en}`,
+              answer: language === "Hindi" ? (oHi[r.answer] || oEn[r.answer]) : language === "English" ? oEn[r.answer] : fmtAns(oHi[r.answer], oEn[r.answer]),
+              explanation: language === "Hindi" ? r.exp_hi : language === "English" ? r.exp_en : `${r.exp_hi}\n${r.exp_en}`
+            });
+            taken++;
+          }
+          // Top up Math / Reasoning dynamically if short
+          let safety = 0;
+          while (taken < target && flashcards.length < questionCount && (subj === "Mathematics" || subj === "Reasoning") && safety < 50) {
+            safety++;
+            const gen = subj === "Mathematics" ? generateMathV2("Medium") : generateReasoningV2("Medium");
+            if (!gen || !gen.en || !gen.hi) continue;
+            const h = questionHash(gen.en.question);
+            if (seenSet.has(h) || pickedHashes.has(h)) continue;
+            pickedHashes.add(h);
+            flashcards.push({
+              hash: h,
+              subject: subj,
+              difficulty: gen.difficulty || "Medium",
+              question: language === "Hindi" ? gen.hi.question : language === "English" ? gen.en.question : `${gen.hi.question}\n${gen.en.question}`,
+              answer: language === "Hindi" ? gen.hi.options[gen.answer] : language === "English" ? gen.en.options[gen.answer] : fmtAns(gen.hi.options[gen.answer], gen.en.options[gen.answer]),
+              explanation: language === "Hindi" ? gen.hi.explanation : language === "English" ? gen.en.explanation : `${gen.hi.explanation}\n${gen.en.explanation}`
+            });
+            taken++;
+          }
+        });
+
+        // Final top-up across core subjects if any slot remains
+        if (flashcards.length < questionCount) {
+          const extraRows = shuffle(BANK_ROWS.filter((r) => coreSubjects.includes(r.subject) && !pickedHashes.has(r.hash)));
+          for (const r of extraRows) {
+            if (flashcards.length >= questionCount) break;
+            if (r.hash) pickedHashes.add(r.hash);
+            let oEn = [], oHi = [];
+            try { oEn = JSON.parse(r.opts_en); } catch {}
+            try { oHi = JSON.parse(r.opts_hi); } catch {}
+            flashcards.push({
+              hash: r.hash || null,
+              subject: r.subject,
+              difficulty: r.difficulty,
+              question: language === "Hindi" ? r.q_hi : language === "English" ? r.q_en : `${r.q_hi}\n${r.q_en}`,
+              answer: language === "Hindi" ? (oHi[r.answer] || oEn[r.answer]) : language === "English" ? oEn[r.answer] : fmtAns(oHi[r.answer], oEn[r.answer]),
+              explanation: language === "Hindi" ? r.exp_hi : language === "English" ? r.exp_en : `${r.exp_hi}\n${r.exp_en}`
+            });
+          }
+        }
+
+        const title = language === "English"
+          ? `${exam} – Complete VVI Revision Notes`
+          : `${exam} – संपूर्ण VVI रिवीजन नोट्स`;
+        return sendJSON(res, 200, {
+          source: "Verified VVI Notes",
+          title,
+          exam,
+          subject: coreSubjects.join(", "),
+          topic: "",
+          language,
+          questionCount: flashcards.length,
+          totalInPool: BANK_ROWS.filter((r) => coreSubjects.includes(r.subject)).length,
+          generatedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
+          keyPoints,
+          flashcards
+        });
+      }
+
       const notesData = generateStudyNotes({ exam, subject, topic, language, questionCount, excludeHashes, dbRows: BANK_ROWS });
       if ((subject === "Mathematics" || subject === "Reasoning") && Array.isArray(notesData.flashcards) && notesData.flashcards.length < questionCount) {
         const usedQ = new Set(notesData.flashcards.map((f) => String(f.question || "").toLowerCase()));

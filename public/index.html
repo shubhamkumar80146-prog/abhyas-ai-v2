@@ -657,7 +657,7 @@
             <button class="btn btn-secondary btn-sm" id="btnNotesBack" type="button">← Home</button>
           </div>
 
-          <div class="form-grid">
+          <div style="margin-bottom:14px;">
             <div class="field">
               <label for="notesExam">Exam Chunein</label>
               <select id="notesExam">
@@ -710,7 +710,7 @@
                   <option value="NEET">NEET (Biology / Science)</option>
                   <option value="JEE Main">JEE Main (Foundation)</option>
                 </optgroup>
-                <optgroup label="Custom Exam">
+                <optgroup label="Custom">
                   <option value="Other">Other (Apna Exam Likhein)</option>
                 </optgroup>
               </select>
@@ -719,50 +719,23 @@
                 <div id="notesCustomExamError" class="err-msg hidden">Kripya apne exam ka naam likhein.</div>
               </div>
             </div>
-            <div class="field">
-              <label for="notesSubject">Subject</label>
-              <select id="notesSubject">
-                <option value="Indian Polity">Indian Polity (Constitution)</option>
-                <option value="History">History (Ancient / Medieval / Modern)</option>
-                <option value="Geography">Geography (India &amp; World)</option>
-                <option value="Economy">Economy &amp; Banking</option>
-                <option value="General Science">General Science (Phy / Chem / Bio)</option>
-                <option value="Mathematics">Mathematics (Formulas &amp; Tricks)</option>
-                <option value="Reasoning">Reasoning (Patterns &amp; Tricks)</option>
-                <option value="Computer Awareness">Computer Awareness</option>
-                <option value="English Language">English Language</option>
-                <option value="Hindi Grammar">हिन्दी व्याकरण (Hindi Grammar)</option>
-                <option value="Current Affairs & Static GK">Current Affairs &amp; Static GK</option>
-              </select>
-            </div>
           </div>
 
-          <div>
-            <div class="field">
-              <label for="notesTopic">Specific Topic</label>
-              <select id="notesTopic">
-                <option value="">All VVI Topics (Complete Chapter)</option>
-              </select>
-              <div id="notesCustomTopicWrap" class="custom-exam-wrap hidden">
-                <input type="text" id="notesCustomTopicInput" maxlength="120" placeholder="Apna topic likhein (jaise: Preamble, Mughal, Optics)..." />
-              </div>
-            </div>
-          </div>
           <div class="form-grid">
-            <div class="field">
-              <label for="notesLang">Notes Language</label>
-              <select id="notesLang">
-                <option value="Bilingual" selected>Bilingual (Hindi + English)</option>
-                <option value="Hindi">हिन्दी</option>
-                <option value="English">English</option>
-              </select>
-            </div>
             <div class="field">
               <label for="notesCount">Questions Count</label>
               <select id="notesCount">
                 <option value="10" selected>10 Questions (Quick Revision)</option>
                 <option value="20">20 Questions (Full VVI Set)</option>
                 <option value="30">30 Questions (Deep Practice)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="notesLang">Notes Language</label>
+              <select id="notesLang">
+                <option value="Bilingual" selected>Bilingual (Hindi + English)</option>
+                <option value="Hindi">हिन्दी</option>
+                <option value="English">English</option>
               </select>
             </div>
           </div>

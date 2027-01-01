@@ -2084,8 +2084,15 @@
         img.onerror = () => resolve(dataUrl);
         img.onload = () => {
           try {
-            const w = img.naturalWidth || img.width;
-            const h = img.naturalHeight || img.height;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            // Upscale smaller screenshots so digits, colons (::) and '?' stay razor-sharp for OCR
+            const maxSide = Math.max(w, h);
+            if (maxSide > 0 && maxSide < 1100) {
+              const scale = Math.min(2.2, 1100 / maxSide);
+              w = Math.round(w * scale);
+              h = Math.round(h * scale);
+            }
             const canvas = document.createElement("canvas");
             canvas.width = w;
             canvas.height = h;
@@ -2095,11 +2102,20 @@
             ctx.drawImage(img, 0, 0, w, h);
             const imgData = ctx.getImageData(0, 0, w, h);
             const d = imgData.data;
-            // Grayscale + gentle contrast boost so pink/blue/shadowed phone photos read much more accurately
-            for (let i = 0; i < d.length; i += 4) {
-              const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-              const boosted = Math.max(0, Math.min(255, (lum - 128) * 1.35 + 128));
-              d[i] = d[i + 1] = d[i + 2] = boosted;
+            // Histogram min/max stretch grayscale so pastel/pink/dark-blue backgrounds read clearly
+            let minL = 255, maxL = 0;
+            const lumArr = new Uint8Array(w * h);
+            for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+              const lum = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+              lumArr[p] = lum;
+              if (lum < minL) minL = lum;
+              if (lum > maxL) maxL = lum;
+            }
+            const range = Math.max(40, maxL - minL);
+            for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+              let v = ((lumArr[p] - minL) * 255) / range;
+              v = Math.max(0, Math.min(255, (v - 128) * 1.25 + 128));
+              d[i] = d[i + 1] = d[i + 2] = v;
             }
             ctx.putImageData(imgData, 0, 0);
             resolve(canvas.toDataURL("image/png"));
@@ -2109,6 +2125,26 @@
         };
         img.src = dataUrl;
       });
+    }
+
+    let ocrWorkerPromise = null;
+    async function getOcrWorker(onProgress) {
+      if (ocrWorkerPromise) return ocrWorkerPromise;
+      ocrWorkerPromise = (async () => {
+        const Tesseract = await loadTesseract();
+        if (typeof Tesseract.createWorker === "function") {
+          const worker = await Tesseract.createWorker("eng", 1, {
+            langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int",
+            logger: onProgress
+          });
+          return { worker, mode: "worker", Tesseract };
+        }
+        return { worker: null, mode: "direct", Tesseract };
+      })().catch((err) => {
+        ocrWorkerPromise = null;
+        throw err;
+      });
+      return ocrWorkerPromise;
     }
 
     function withTimeout(promise, ms, label) {
@@ -2171,28 +2207,48 @@
           : { query: q };
         let res = await api("/api/doubt", { method: "POST", body: payload, timeoutMs: 28000 });
 
-        // If server has no Vision AI key configured, run preprocessed on-device Tesseract.js OCR with strict timeout
+        // Fast on-device OCR using quantized 2.8MB best_int English model (4x faster on mobile!)
         if (res && res.needsOcr && photo) {
-          setOcrStatus("Enhancing photo & loading scanner…");
-          const [enhancedUrl, Tesseract] = await Promise.all([
-            preprocessImageForOcr(photo.dataUrl),
-            loadTesseract()
-          ]);
-          const ocrRes = await withTimeout(
-            Tesseract.recognize(enhancedUrl, "eng", {
-              logger: (m) => {
-                if (!m) return;
-                if (m.status === "loading tesseract core") setOcrStatus("Loading OCR engine…");
-                else if (m.status === "loading language traineddata") setOcrStatus("Downloading language pack…");
-                else if (m.status === "recognizing text" && typeof m.progress === "number") {
-                  setOcrStatus(`Reading text from photo… ${Math.round(m.progress * 100)}%`);
-                }
-              }
-            }),
-            32000,
-            "Photo scan took too long on this network. Please rotate/retake or type the question below."
+          setOcrStatus("Enhancing photo & starting fast scanner…");
+          const onLog = (m) => {
+            if (!m) return;
+            if (m.status === "loading tesseract core") setOcrStatus("Loading OCR engine…");
+            else if (m.status === "loading language traineddata") setOcrStatus("Downloading fast scanner (first time only)…");
+            else if (m.status === "recognizing text" && typeof m.progress === "number") {
+              setOcrStatus(`Reading question from photo… ${Math.round(m.progress * 100)}%`);
+            }
+          };
+          const enhancedUrl = await preprocessImageForOcr(photo.dataUrl);
+          const ocrCtx = await withTimeout(
+            getOcrWorker(onLog),
+            30000,
+            "Scanner download timed out. Please check internet or type the question below."
           );
-          const extracted = String(ocrRes?.data?.text || "").replace(/\s+/g, " ").trim().slice(0, 800);
+          let ocrRes;
+          try {
+            if (ocrCtx.mode === "worker" && ocrCtx.worker) {
+              ocrRes = await withTimeout(
+                ocrCtx.worker.recognize(enhancedUrl),
+                30000,
+                "Photo scan timed out. Please rotate/crop closer or type the question below."
+              );
+            } else {
+              ocrRes = await withTimeout(
+                ocrCtx.Tesseract.recognize(enhancedUrl, "eng", { logger: onLog }),
+                35000,
+                "Photo scan timed out. Please rotate/crop closer or type the question below."
+              );
+            }
+          } catch (ocrErr) {
+            ocrWorkerPromise = null;
+            throw ocrErr;
+          }
+          const extracted = String(ocrRes?.data?.text || "")
+            .replace(/\u00a0/g, " ")
+            .replace(/[ \t]+/g, " ")
+            .replace(/\n{2,}/g, "\n")
+            .trim()
+            .slice(0, 800);
           if (extracted.length < 3) {
             setOcrStatus("Clear text nahi mila — photo ko ↺/↻ se seedha karein, bright light mein crop karein, ya text box mein likhein.", true);
             toast("Unclear photo — rotate/retake or type", true);
@@ -2200,7 +2256,7 @@
           }
           input.value = extracted;
           q = extracted;
-          setOcrStatus("Text extracted! Solving your question…");
+          setOcrStatus("Text read! Solving question…");
           res = await api("/api/doubt", { method: "POST", body: { query: q }, timeoutMs: 22000 });
           setOcrStatus("");
         }
@@ -2211,7 +2267,7 @@
           toast(`Solved! (${res.detectedSubject})`);
         }
       } catch (err) {
-        setOcrStatus(err.message || "Could not process photo. Please type the question below.", true);
+        setOcrStatus(err.message || "Could not read photo. Please rotate/crop or type the question below.", true);
         toast("Scan issue: " + (err.message || "Try typing question"), true);
       } finally {
         btn.disabled = false;
@@ -2758,7 +2814,7 @@
     </header>
     ${clone.innerHTML}
     <footer class="print-foot">
-      <span>Abhyas AI v2.3.0</span>
+      <span>Abhyas AI v2.4.0</span>
       <span>Designed &amp; Developed by <strong>Shubham Sharma</strong></span>
     </footer>
   </main>
@@ -2848,48 +2904,10 @@
       toast("Select 'Save as PDF' to download");
     }
 
-    // ==================== STUDY NOTES GENERATOR ====================
-    const NOTES_TOPICS = {
-      "Indian Polity": ["Fundamental Rights", "Article 21", "DPSP", "Basic Structure", "Emergency", "Amendments", "Panchayati Raj", "Finance Commission", "Writs"],
-      "History": ["Indus Valley", "Maurya Empire", "Panipat", "Plassey", "Brahmo Samaj", "Permanent Settlement", "INC Sessions", "Dandi March", "Quit India"],
-      "Geography": ["Tropic of Cancer", "Rivers", "Lakes", "Soil", "Atmosphere", "Ozone", "Passes", "Peaks", "Coastline"],
-      "Economy": ["RBI", "Repo Rate", "CRR", "NITI Aayog", "Five-Year Plan", "GST", "Inflation", "Stagflation"],
-      "General Science": ["SI Units", "Vitamins", "Human Body", "Brain", "Chemistry", "Alloys", "Ohm's Law", "Lens", "Sound", "Escape Velocity"],
-      "Mathematics": ["Percentage", "Profit & Loss", "Simple Interest", "Compound Interest", "Time & Work", "Speed & Distance", "Ratio", "Average", "Algebra", "Circle"],
-      "Reasoning": ["Series", "Letter Coding", "Ranking", "Clock Angle", "Calendar", "Direction", "Analogy", "Syllogism"],
-      "Computer Awareness": ["CPU", "RAM & ROM", "Memory Units", "Shortcuts", "HTTPS & Protocols", "Generations"],
-      "English Language": ["Synonyms", "Antonyms", "Idioms", "One Word", "Passive Voice", "Grammar Rules"],
-      "Hindi Grammar": ["संधि", "समास", "पर्यायवाची", "विलोम", "मुहावरे"],
-      "Current Affairs & Static GK": ["Important Days", "International HQs", "ISRO", "Books & Authors", "Awards", "Classical Dances"]
-    };
-
-    function populateNotesTopics(subject) {
-      const sel = $("notesTopic");
-      if (!sel) return;
-      const list = NOTES_TOPICS[subject] || [];
-      sel.innerHTML = "";
-      const allOpt = document.createElement("option");
-      allOpt.value = "";
-      allOpt.textContent = "All VVI Topics (Complete Chapter)";
-      sel.appendChild(allOpt);
-      list.forEach((t) => {
-        const o = document.createElement("option");
-        o.value = t;
-        o.textContent = t;
-        sel.appendChild(o);
-      });
-      const otherOpt = document.createElement("option");
-      otherOpt.value = "__OTHER__";
-      otherOpt.textContent = "Other (Apna Topic Likhein)";
-      sel.appendChild(otherOpt);
-      $("notesCustomTopicWrap").classList.add("hidden");
-    }
-
-    populateNotesTopics($("notesSubject").value);
-    $("notesSubject").addEventListener("change", () => {
-      populateNotesTopics($("notesSubject").value);
-    });
+    // ==================== STUDY NOTES GENERATOR (Exam-Focused) ====================
+    let pendingNotesSubject = null;
     $("notesExam").addEventListener("change", () => {
+      pendingNotesSubject = null;
       const isOther = $("notesExam").value === "Other";
       $("notesCustomExamWrap").classList.toggle("hidden", !isOther);
       $("notesCustomExamError").classList.add("hidden");
@@ -2901,17 +2919,12 @@
         card.classList.add("hidden");
       }
     };
-    ["notesExam", "notesSubject", "notesTopic", "notesLang", "notesCount"].forEach((id) => {
+    ["notesExam", "notesLang", "notesCount"].forEach((id) => {
       $(id)?.addEventListener("change", hideStaleNotes);
-    });
-    $("notesTopic").addEventListener("change", () => {
-      const isOther = $("notesTopic").value === "__OTHER__";
-      $("notesCustomTopicWrap").classList.toggle("hidden", !isOther);
-      if (isOther) $("notesCustomTopicInput").focus();
     });
 
     let lastNotesText = "";
-    async function generateNotes() {
+    async function generateNotes(overrideSubject = null) {
       let chosenExam = $("notesExam").value || "SSC CGL";
       if (chosenExam === "Other") {
         const custom = ($("notesCustomExamInput").value || "").trim();
@@ -2924,15 +2937,12 @@
         chosenExam = custom;
       }
 
-      let chosenTopic = $("notesTopic").value || "";
-      if (chosenTopic === "__OTHER__") {
-        chosenTopic = ($("notesCustomTopicInput").value || "").trim();
-      }
-
+      const activeSubject = overrideSubject || pendingNotesSubject || "__EXAM_ALL__";
+      pendingNotesSubject = null;
       const payload = {
         exam: chosenExam,
-        subject: $("notesSubject").value,
-        topic: chosenTopic,
+        subject: activeSubject,
+        topic: "",
         language: $("notesLang").value,
         questionCount: parseInt($("notesCount")?.value, 10) || 10
       };
@@ -3006,6 +3016,7 @@
     const openNotesView = (prefillSubject = null, prefillExam = null) => {
       if (state.exam) saveSession(true);
       stopTimer();
+      pendingNotesSubject = null;
       if (prefillExam) {
         const examSel = $("notesExam");
         const cleanExam = String(prefillExam).replace(/\s*\(Retry\)$/i, "");
@@ -3019,16 +3030,11 @@
           $("notesCustomExamWrap").classList.remove("hidden");
         }
       }
-      if (prefillSubject) {
-        const sel = $("notesSubject");
-        const exists = Array.from(sel.options).some((o) => o.value === prefillSubject);
-        if (exists) {
-          sel.value = prefillSubject;
-          populateNotesTopics(prefillSubject);
-        }
-      }
       showView("viewNotes");
-      if (prefillSubject) generateNotes();
+      if (prefillSubject) {
+        pendingNotesSubject = prefillSubject;
+        generateNotes(prefillSubject);
+      }
     };
     $("btnNavNotes").addEventListener("click", () => openNotesView());
     $("homeCardNotes")?.addEventListener("click", () => openNotesView());
@@ -3039,7 +3045,7 @@
         openNotesView(state.weakSubjectName, state.lastResult?.record?.exam || "SSC CGL");
       });
     }
-    $("btnGenerateNotes").addEventListener("click", generateNotes);
+    $("btnGenerateNotes").addEventListener("click", () => generateNotes());
     $("btnPrintNotes").addEventListener("click", () => {
       printElement("notesOutputCard", $("notesOutputTitle").textContent || "Abhyas AI Study Notes");
     });
