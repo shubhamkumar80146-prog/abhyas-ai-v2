@@ -1914,3 +1914,212 @@ body.dark .rev-section-head {
   border-left-color: var(--gold-bright);
 }
 
+/* ==================== HOME DASHBOARD & PHOTO DOUBT UI ==================== */
+.hist-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin-bottom: 16px;
+}
+.hist-top > div:first-child {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.hist-top > .btn,
+.hist-top > div:last-child {
+  flex-shrink: 0;
+}
+
+.home-hero {
+  text-align: center;
+  padding: 24px 20px 20px;
+}
+.home-hero .page-title {
+  font-size: 26px;
+  margin-bottom: 4px;
+}
+.home-hero .page-sub {
+  margin: 0 auto 20px;
+  font-size: 13.5px;
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  text-align: left;
+}
+.home-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  min-width: 0;
+}
+.home-tile:active {
+  transform: scale(0.98);
+}
+@media (hover: hover) {
+  .home-tile:hover {
+    transform: translateY(-2px);
+    border-color: var(--brand);
+    box-shadow: 0 8px 18px rgba(30, 63, 53, 0.10);
+  }
+  body.dark .home-tile:hover {
+    border-color: var(--gold);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  }
+}
+.tile-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+.tile-mock .tile-icon {
+  background: rgba(30, 63, 53, 0.12);
+  color: var(--brand);
+}
+.tile-doubt .tile-icon {
+  background: rgba(183, 134, 40, 0.15);
+  color: var(--gold);
+}
+.tile-notes .tile-icon {
+  background: rgba(30, 122, 70, 0.12);
+  color: var(--ok);
+}
+.tile-hist .tile-icon {
+  background: rgba(58, 92, 138, 0.13);
+  color: #355C8C;
+}
+body.dark .tile-mock .tile-icon { background: rgba(114, 179, 154, 0.18); color: #8FD4B8; }
+body.dark .tile-doubt .tile-icon { background: rgba(212, 175, 55, 0.18); color: var(--gold-bright); }
+body.dark .tile-notes .tile-icon { background: rgba(74, 194, 128, 0.18); color: #6BE0A0; }
+body.dark .tile-hist .tile-icon { background: rgba(130, 176, 232, 0.18); color: #90BCF2; }
+
+.tile-title {
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text);
+}
+.tile-desc {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.home-saved-link {
+  width: 100%;
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-soft);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.home-saved-link:hover {
+  background: var(--bg);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+body.dark .home-saved-link:hover {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+/* Ask AI Camera / Upload Photo Controls */
+.doubt-media-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.doubt-media-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 130px;
+  justify-content: center;
+  padding: 9px 12px;
+}
+.doubt-photo-preview {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg);
+  margin-bottom: 10px;
+}
+.doubt-photo-preview img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  background: #141917;
+}
+.doubt-photo-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.doubt-ocr-status {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--gold-soft);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  color: var(--warn);
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+body.dark .doubt-ocr-status {
+  color: var(--gold-bright);
+}
+@media (max-width: 440px) {
+  .home-hero {
+    padding: 20px 14px 16px;
+  }
+  .home-hero .page-title {
+    font-size: 23px;
+  }
+  .home-grid {
+    gap: 10px;
+  }
+  .home-tile {
+    padding: 14px 12px;
+    border-radius: 14px;
+  }
+  .tile-title {
+    font-size: 14.5px;
+  }
+  .tile-desc {
+    font-size: 11.5px;
+  }
+}
+

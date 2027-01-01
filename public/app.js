@@ -2,7 +2,18 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
-  const VIEWS = ["viewSetup", "viewExam", "viewResult", "viewHistory", "viewBookmarks", "viewDoubt", "viewNotes"];
+  const VIEWS = ["viewHome", "viewSetup", "viewExam", "viewResult", "viewHistory", "viewBookmarks", "viewDoubt", "viewNotes"];
+  const VIEW_HASH = {
+    viewHome: "home",
+    viewSetup: "mock-test",
+    viewExam: "exam",
+    viewResult: "result",
+    viewHistory: "history",
+    viewBookmarks: "saved",
+    viewDoubt: "ask-ai",
+    viewNotes: "notes"
+  };
+  const HASH_VIEW = Object.fromEntries(Object.entries(VIEW_HASH).map(([v, h]) => [h, v]));
   const KEYS = {
     THEME: "abhyas_ai_theme_v2",
     FONT_SIZE: "abhyas_ai_font_v2",
@@ -27,12 +38,13 @@
     questionCount: 0,
     aiMode: "smart_bank",
     modalCallback: null,
-    activeView: "viewSetup",
+    activeView: "viewHome",
     fontSize: "md",
     savedHashes: new Set(),
     savedItems: [],
     weakSubjectName: null,
-    tabSwitches: 0
+    tabSwitches: 0,
+    doubtPhoto: null
   };
 
   // Global crash safety: never leave loading overlay stuck on unexpected errors
@@ -319,8 +331,10 @@
     window.setTimeout(() => el.classList.add("hidden"), 380);
   }
 
-  // ==================== VIEW SWITCH ====================
-  function showView(viewId) {
+  // ==================== VIEW SWITCH + HISTORY API BACK ROUTING ====================
+  function showView(viewId, opts = {}) {
+    if (!VIEWS.includes(viewId)) viewId = "viewHome";
+    const prevView = state.activeView;
     state.activeView = viewId;
     VIEWS.forEach((v) => {
       const el = $(v);
@@ -331,7 +345,25 @@
       const el = $(id);
       if (el) el.classList.toggle("active", viewId === v);
     });
+    if (!opts.fromPopState && window.history && window.history.pushState) {
+      const hash = "#" + (VIEW_HASH[viewId] || "home");
+      try {
+        if (opts.replace || (prevView === viewId && window.location.hash !== hash)) {
+          window.history.replaceState({ viewId }, "", hash);
+        } else if (prevView !== viewId || window.location.hash !== hash) {
+          window.history.pushState({ viewId }, "", hash);
+        }
+      } catch {}
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function goHome(opts = {}) {
+    if (state.exam) saveSession(true);
+    stopTimer();
+    checkResumeBanner();
+    refreshQuickStats();
+    showView("viewHome", opts);
   }
 
   // ==================== THEME ====================
@@ -1555,14 +1587,13 @@
       if (typeof cb === "function") cb();
     });
 
-    // Header navigation
-    $("brandHomeBtn").addEventListener("click", () => {
+    // Header & Home Dashboard navigation
+    $("brandHomeBtn").addEventListener("click", () => goHome());
+    const openSetup = () => {
       if (state.exam) saveSession(true);
       stopTimer();
-      checkResumeBanner();
-      refreshQuickStats();
       showView("viewSetup");
-    });
+    };
     const openHistory = () => {
       if (state.exam) saveSession(true);
       stopTimer();
@@ -1575,21 +1606,18 @@
       renderBookmarks();
       showView("viewBookmarks");
     };
+    $("homeCardMock")?.addEventListener("click", openSetup);
+    $("homeCardHistory")?.addEventListener("click", openHistory);
+    $("homeCardSaved")?.addEventListener("click", openBookmarks);
+    $("btnSetupBackHome")?.addEventListener("click", () => goHome());
+    $("btnHomeFromResult")?.addEventListener("click", () => goHome());
     $("btnHistory").addEventListener("click", openHistory);
     $("btnQuickHistory").addEventListener("click", openHistory);
     $("btnViewHistoryFromResult").addEventListener("click", openHistory);
     $("btnOpenBookmarks").addEventListener("click", openBookmarks);
     $("btnGoBookmarksFromHist").addEventListener("click", openBookmarks);
-    $("btnBackToSetup").addEventListener("click", () => {
-      checkResumeBanner();
-      refreshQuickStats();
-      showView("viewSetup");
-    });
-    $("btnBookmarksBack").addEventListener("click", () => {
-      checkResumeBanner();
-      refreshQuickStats();
-      showView("viewSetup");
-    });
+    $("btnBackToSetup").addEventListener("click", () => goHome());
+    $("btnBookmarksBack").addEventListener("click", () => goHome());
     $("btnPracticeSaved").addEventListener("click", () => {
       if (!state.savedItems || state.savedItems.length === 0) return;
       const qs = state.savedItems.slice(0, 25).map((i) => i.question);
@@ -1939,27 +1967,160 @@
       $("doubtAnswerWrap").classList.remove("hidden");
     }
 
+    // Lazy loader for on-device Tesseract.js OCR (only downloaded when user scans a photo without Vision AI key)
+    let tesseractPromise = null;
+    function loadTesseract() {
+      if (window.Tesseract) return Promise.resolve(window.Tesseract);
+      if (tesseractPromise) return tesseractPromise;
+      tesseractPromise = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+        s.async = true;
+        s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error("OCR library unavailable")));
+        s.onerror = () => { tesseractPromise = null; reject(new Error("Could not load OCR scanner. Please check internet or type the question.")); };
+        document.head.appendChild(s);
+      });
+      return tesseractPromise;
+    }
+
+    function setOcrStatus(msg, isErr = false) {
+      const el = $("doubtOcrStatus");
+      if (!el) return;
+      if (!msg) {
+        el.classList.add("hidden");
+        el.textContent = "";
+        return;
+      }
+      el.textContent = msg;
+      el.style.borderColor = isErr ? "var(--bad)" : "";
+      el.style.color = isErr ? "var(--bad)" : "";
+      el.style.background = isErr ? "var(--bad-bg)" : "";
+      el.classList.remove("hidden");
+    }
+
+    function compressDoubtImage(file) {
+      return new Promise((resolve, reject) => {
+        if (!file || !String(file.type || "").startsWith("image/")) {
+          return reject(new Error("Please select a valid JPG, PNG, or WEBP image."));
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Could not read image file."));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("Invalid or unsupported image."));
+          img.onload = () => {
+            const maxDim = 1280;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#FFFFFF";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+            const base64 = dataUrl.split(",")[1] || "";
+            const kb = Math.max(1, Math.round((base64.length * 0.75) / 1024));
+            resolve({ dataUrl, base64, mime: "image/jpeg", name: file.name || "Camera Photo", kb });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function clearDoubtPhoto() {
+      state.doubtPhoto = null;
+      const wrap = $("doubtPhotoPreviewWrap");
+      if (wrap) wrap.classList.add("hidden");
+      const img = $("doubtPhotoPreview");
+      if (img) img.removeAttribute("src");
+      const cam = $("doubtCameraInput");
+      if (cam) cam.value = "";
+      const up = $("doubtPhotoInput");
+      if (up) up.value = "";
+      setOcrStatus("");
+      const btn = $("btnAskDoubt");
+      if (btn && !btn.disabled) btn.textContent = "Solve Answer →";
+    }
+
+    async function handleDoubtPhotoSelected(file) {
+      if (!file) return;
+      try {
+        setOcrStatus("Preparing photo…");
+        const photo = await compressDoubtImage(file);
+        state.doubtPhoto = photo;
+        $("doubtPhotoPreview").src = photo.dataUrl;
+        $("doubtPhotoName").textContent = `${photo.name.slice(0, 26)} (${photo.kb} KB)`;
+        $("doubtPhotoPreviewWrap").classList.remove("hidden");
+        setOcrStatus("");
+        $("btnAskDoubt").textContent = "Scan & Solve Photo →";
+        toast("Photo attached! Tap 'Scan & Solve Photo →'");
+      } catch (err) {
+        clearDoubtPhoto();
+        toast(err.message || "Could not load photo", true);
+      }
+    }
+
     async function askDoubt() {
       const input = $("doubtInput");
-      const q = (input.value || "").trim();
-      if (q.length < 2) {
-        toast("Pehle apna sawal likhein!", true);
+      let q = (input.value || "").trim();
+      const photo = state.doubtPhoto;
+      if (!photo && q.length < 2) {
+        toast("Type a question or upload/capture a photo!", true);
         input.focus();
         return;
       }
       const btn = $("btnAskDoubt");
       btn.disabled = true;
-      btn.textContent = "Detecting & Solving…";
+      btn.textContent = photo ? "Scanning & Solving…" : "Solving…";
+      setOcrStatus("");
       try {
-        const res = await api("/api/doubt", { method: "POST", body: { query: q }, timeoutMs: 22000 });
-        showDoubtResult(res);
-        loadRecentDoubts();
-        toast(`Solved! (${res.detectedSubject})`);
+        const payload = photo
+          ? { query: q, imageBase64: photo.base64, imageMime: photo.mime }
+          : { query: q };
+        let res = await api("/api/doubt", { method: "POST", body: payload, timeoutMs: 28000 });
+
+        // If server has no Vision AI key configured, run on-device Tesseract.js OCR
+        if (res && res.needsOcr && photo) {
+          setOcrStatus("Loading photo scanner…");
+          const Tesseract = await loadTesseract();
+          const ocrRes = await Tesseract.recognize(photo.dataUrl, "eng", {
+            logger: (m) => {
+              if (m && m.status === "recognizing text" && typeof m.progress === "number") {
+                setOcrStatus(`Reading text from photo… ${Math.round(m.progress * 100)}%`);
+              }
+            }
+          });
+          const extracted = String(ocrRes?.data?.text || "").replace(/\s+/g, " ").trim().slice(0, 800);
+          if (extracted.length < 3) {
+            setOcrStatus("Could not read clear text from photo. Please take a brighter/closer photo or type the question below.", true);
+            toast("Unclear photo — retake or edit text", true);
+            return;
+          }
+          input.value = extracted;
+          q = extracted;
+          setOcrStatus("Text extracted! Solving your question…");
+          res = await api("/api/doubt", { method: "POST", body: { query: q }, timeoutMs: 22000 });
+          setOcrStatus("");
+        }
+
+        if (res && res.answer) {
+          showDoubtResult(res);
+          loadRecentDoubts();
+          toast(`Solved! (${res.detectedSubject})`);
+        }
       } catch (err) {
+        setOcrStatus(err.message || "Could not process photo.", true);
         toast("Error: " + err.message, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Detect & Solve Answer →";
+        btn.textContent = state.doubtPhoto ? "Scan & Solve Photo →" : "Solve Answer →";
       }
     }
 
@@ -1970,14 +2131,17 @@
       showView("viewDoubt");
     };
     $("btnNavDoubt").addEventListener("click", openDoubtView);
-    $("btnDoubtBack").addEventListener("click", () => {
-      checkResumeBanner();
-      refreshQuickStats();
-      showView("viewSetup");
-    });
+    $("homeCardDoubt")?.addEventListener("click", openDoubtView);
+    $("btnDoubtBack").addEventListener("click", () => goHome());
+    $("btnDoubtCamera")?.addEventListener("click", () => $("doubtCameraInput")?.click());
+    $("btnDoubtUpload")?.addEventListener("click", () => $("doubtPhotoInput")?.click());
+    $("doubtCameraInput")?.addEventListener("change", (e) => handleDoubtPhotoSelected(e.target.files?.[0]));
+    $("doubtPhotoInput")?.addEventListener("change", (e) => handleDoubtPhotoSelected(e.target.files?.[0]));
+    $("btnRemoveDoubtPhoto")?.addEventListener("click", clearDoubtPhoto);
     $("btnAskDoubt").addEventListener("click", askDoubt);
     $("btnClearDoubt").addEventListener("click", () => {
       $("doubtInput").value = "";
+      clearDoubtPhoto();
       $("doubtAnswerWrap").classList.add("hidden");
       $("doubtInput").focus();
     });
@@ -1985,6 +2149,7 @@
     $("doubtExamples").addEventListener("click", (e) => {
       const chip = e.target.closest(".chip");
       if (!chip) return;
+      clearDoubtPhoto();
       $("doubtInput").value = chip.dataset.q || "";
       askDoubt();
     });
@@ -2336,11 +2501,8 @@
       if (prefillSubject) generateNotes();
     };
     $("btnNavNotes").addEventListener("click", () => openNotesView());
-    $("btnNotesBack").addEventListener("click", () => {
-      checkResumeBanner();
-      refreshQuickStats();
-      showView("viewSetup");
-    });
+    $("homeCardNotes")?.addEventListener("click", () => openNotesView());
+    $("btnNotesBack").addEventListener("click", () => goHome());
     const coachNotesBtn = $("btnCoachNotes");
     if (coachNotesBtn) {
       coachNotesBtn.addEventListener("click", () => {
@@ -2379,11 +2541,54 @@
       const slug = ($("notesSubject").value || "notes").toLowerCase().replace(/[^a-z0-9]+/g, "-");
       downloadPrintableHTML("notesOutputCard", `abhyas-ai-${slug}-notes.html`, $("notesOutputTitle").textContent || "Abhyas AI Notes");
     });
+
+    // Browser / Android Hardware Back Button Handling (never accidentally close the site!)
+    window.addEventListener("popstate", (e) => {
+      const hashKey = (window.location.hash || "").replace(/^#/, "");
+      let target = (e.state && e.state.viewId) || HASH_VIEW[hashKey] || "viewHome";
+
+      if (state.activeView === "viewExam" && state.exam && target !== "viewExam") {
+        saveSession(true);
+        stopTimer();
+        toast("Test saved — tap Resume on Home anytime");
+      }
+      if (target === "viewExam" && !state.exam) target = "viewHome";
+      if (target === "viewResult" && !state.lastResult) target = "viewHome";
+
+      if (target === "viewHome") {
+        checkResumeBanner();
+        refreshQuickStats();
+      } else if (target === "viewHistory") {
+        renderHistory();
+      } else if (target === "viewBookmarks") {
+        renderBookmarks();
+      } else if (target === "viewDoubt") {
+        loadRecentDoubts();
+      }
+      showView(target, { fromPopState: true });
+    });
   }
 
   // ==================== BOOT ====================
   async function boot() {
     bindEvents();
+    const initialHash = (window.location.hash || "").replace(/^#/, "");
+    const mapped = HASH_VIEW[initialHash];
+    const startView = (mapped && mapped !== "viewExam" && mapped !== "viewResult") ? mapped : "viewHome";
+    if (startView !== "viewHome" && window.history && window.history.replaceState) {
+      // Seed #home as the base history entry so pressing Back from a deep-linked tab goes to Home instead of closing
+      try {
+        window.history.replaceState({ viewId: "viewHome" }, "", "#home");
+        window.history.pushState({ viewId: startView }, "", "#" + (VIEW_HASH[startView] || "home"));
+      } catch {}
+    } else if (window.history && window.history.replaceState) {
+      try { window.history.replaceState({ viewId: "viewHome" }, "", "#home"); } catch {}
+    }
+    if (startView === "viewHistory") renderHistory();
+    else if (startView === "viewBookmarks") renderBookmarks();
+    else if (startView === "viewDoubt") loadRecentDoubts();
+    showView(startView, { fromPopState: true });
+
     checkBackendHealth();
     checkResumeBanner();
     refreshQuickStats();

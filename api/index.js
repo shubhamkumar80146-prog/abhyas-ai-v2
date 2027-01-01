@@ -139,16 +139,20 @@ function extractJSON(text) {
   return null;
 }
 
-async function callLLMText(prompt, expectJson = false) {
+async function callLLMText(prompt, expectJson = false, image = null) {
   const provider = getAIProvider();
   if (!provider) return null;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 18000);
+  const timeout = setTimeout(() => controller.abort(), 22000);
   try {
     if (provider === "gemini") {
       const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
-      const body = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.5 } };
+      const parts = [{ text: prompt }];
+      if (image && image.base64 && image.mime) {
+        parts.push({ inlineData: { mimeType: image.mime, data: image.base64 } });
+      }
+      const body = { contents: [{ parts }], generationConfig: { temperature: 0.4 } };
       if (expectJson) body.generationConfig.responseMimeType = "application/json";
       const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify(body) });
       if (!resp.ok) throw new Error(`Gemini HTTP ${resp.status}`);
@@ -156,7 +160,13 @@ async function callLLMText(prompt, expectJson = false) {
       return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
     }
     const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
-    const payload = { model, temperature: 0.5, messages: [{ role: "user", content: prompt }] };
+    const userContent = image && image.base64 && image.mime
+      ? [
+          { type: "text", text: prompt },
+          { type: "image_url", image_url: { url: `data:${image.mime};base64,${image.base64}` } }
+        ]
+      : prompt;
+    const payload = { model, temperature: 0.4, messages: [{ role: "user", content: userContent }] };
     if (expectJson) payload.response_format = { type: "json_object" };
     const resp = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
@@ -432,8 +442,8 @@ function readJsonBody(req) {
     req.on("data", (chunk) => {
       const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
       size += buf.length;
-      if (size > 512 * 1024) {
-        const err = new Error("Payload too large");
+      if (size > 3 * 1024 * 1024) {
+        const err = new Error("Image/payload too large (max 3MB)");
         err.statusCode = 413;
         reject(err);
         return;
@@ -655,22 +665,42 @@ module.exports = async function handler(req, res) {
       return sendJSON(res, 200, generateStudyNotes({ exam, subject, topic, language, dbRows: BANK_ROWS }));
     }
 
-    // 6. Auto-Detect AI Doubt Solver
+    // 6. Auto-Detect AI Doubt Solver (Text + Photo/Camera)
     if (pathname === "/api/doubt" && method === "POST") {
       const body = await readJsonBody(req);
       const query = String(body.query || "").trim().slice(0, 800);
-      if (query.length < 2) return sendJSON(res, 400, { error: "Kripya apna sawal likhein." });
-      const detectedSubject = detectSubject(query);
-      const detectedLang = detectLanguageStyle(query);
+      const ALLOWED_MIMES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+      let image = null;
+      if (body.imageBase64 && typeof body.imageBase64 === "string") {
+        const mime = String(body.imageMime || "image/jpeg").toLowerCase();
+        if (!ALLOWED_MIMES.has(mime)) {
+          return sendJSON(res, 400, { error: "Only JPG, PNG, or WEBP photos are supported." });
+        }
+        const cleaned = body.imageBase64.replace(/^data:image\/[a-z]+;base64,/i, "").replace(/\s+/g, "");
+        if (cleaned.length > 2.6 * 1024 * 1024) {
+          return sendJSON(res, 413, { error: "Photo is too large. Please upload a smaller image." });
+        }
+        image = { mime: mime === "image/jpg" ? "image/jpeg" : mime, base64: cleaned };
+      }
+
+      if (!image && query.length < 2) {
+        return sendJSON(res, 400, { error: "Please type your question or upload a photo." });
+      }
+
+      const detectedSubject = query.length >= 2 ? detectSubject(query) : "General Knowledge";
+      const detectedLang = query.length >= 2 ? detectLanguageStyle(query) : "Bilingual (Hindi + English)";
 
       if (getAIProvider()) {
-        const prompt = `You are Abhyas AI tutor for Indian competitive exams. Auto-detect subject and answer clearly in ${detectedLang}. Question: "${query}". Return ONLY JSON: {"detectedSubject":"...","answer":"...","explanation":"...","tip":"..."}`;
-        const raw = await callLLMText(prompt, true);
+        const prompt = image
+          ? `You are Abhyas AI tutor for Indian competitive exams. Read the question from this image carefully${query ? ` (student note: "${query}")` : ""}, auto-detect its subject, and solve it step-by-step in ${detectedLang}. Return ONLY JSON: {"detectedQuestion":"exact question text read from photo","detectedSubject":"...","answer":"...","explanation":"...","tip":"..."}`
+          : `You are Abhyas AI tutor for Indian competitive exams. Auto-detect subject and answer clearly in ${detectedLang}. Question: "${query}". Return ONLY JSON: {"detectedSubject":"...","answer":"...","explanation":"...","tip":"..."}`;
+        const raw = await callLLMText(prompt, true, image);
         const parsed = extractJSON(raw);
         if (parsed && parsed.answer) {
           return sendJSON(res, 200, {
-            id: Date.now(), query,
-            source: "Live AI Tutor",
+            id: Date.now(),
+            query: String(parsed.detectedQuestion || query || "Photo Question").slice(0, 300),
+            source: image ? "Live Vision AI" : "Live AI Tutor",
             detectedSubject: String(parsed.detectedSubject || detectedSubject),
             answer: String(parsed.answer),
             explanation: String(parsed.explanation || ""),
@@ -679,6 +709,15 @@ module.exports = async function handler(req, res) {
           });
         }
       }
+
+      // No Vision AI key active: tell client to run on-device OCR on the photo
+      if (image && query.length < 2) {
+        return sendJSON(res, 200, {
+          needsOcr: true,
+          message: "Reading text from your photo…"
+        });
+      }
+
       const resData = solveDoubtFromBank(query, BANK_ROWS);
       return sendJSON(res, 200, { id: Date.now(), query, ...resData });
     }

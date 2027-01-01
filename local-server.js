@@ -719,9 +719,9 @@ const SECURITY_HEADERS = {
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "same-origin",
   "Cross-Origin-Opener-Policy": "same-origin",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Permissions-Policy": "camera=(self), microphone=(), geolocation=(), payment=()",
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 };
 
 // Sliding-window in-memory rate limiter (zero dependencies, bounded memory)
@@ -1201,22 +1201,41 @@ Return ONLY valid JSON:
       return sendJSON(req, res, 200, notes);
     }
 
-    // Auto-Detect AI Doubt Solver (NO subject selection needed!)
+    // Auto-Detect AI Doubt Solver (Text + Photo/Camera)
     if (pathname === "/api/doubt" && method === "POST") {
-      const body = await readBody(req, 32 * 1024);
+      const body = await readBody(req, 3 * 1024 * 1024);
       const query = String(body.query || "").trim().slice(0, 800);
-      if (query.length < 2) {
-        return sendJSON(req, res, 400, { error: "Kripya apna sawal likhein (kam se kam 2 akshar)." });
+      const ALLOWED_MIMES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+      let image = null;
+      if (body.imageBase64 && typeof body.imageBase64 === "string") {
+        const mime = String(body.imageMime || "image/jpeg").toLowerCase();
+        if (!ALLOWED_MIMES.has(mime)) {
+          return sendJSON(req, res, 400, { error: "Only JPG, PNG, or WEBP photos are supported." });
+        }
+        const cleaned = body.imageBase64.replace(/^data:image\/[a-z]+;base64,/i, "").replace(/\s+/g, "");
+        if (cleaned.length > 2.6 * 1024 * 1024) {
+          return sendJSON(req, res, 413, { error: "Photo is too large. Please upload a smaller image." });
+        }
+        image = { mime: mime === "image/jpg" ? "image/jpeg" : mime, base64: cleaned };
       }
 
-      const detectedSubject = detectSubject(query);
-      const detectedLang = detectLanguageStyle(query);
+      if (!image && query.length < 2) {
+        return sendJSON(req, res, 400, { error: "Please type your question or upload a photo." });
+      }
+
+      if (image && !getAIProvider() && query.length < 2) {
+        return sendJSON(req, res, 200, { needsOcr: true, message: "Reading text from your photo…" });
+      }
+
+      const detectedSubject = query.length >= 2 ? detectSubject(query) : "General Knowledge";
+      const detectedLang = query.length >= 2 ? detectLanguageStyle(query) : "Bilingual (Hindi + English)";
       let result = null;
+      let resolvedQuery = query;
 
       if (getAIProvider()) {
         const prompt = `You are Abhyas AI, an expert Indian competitive exam tutor (UPSC, SSC, Railways, Banking, Police).
-The student asked this question WITHOUT selecting any subject. Auto-detect the subject and answer clearly in ${detectedLang} (easy for Indian students; step-by-step if Math/Reasoning).
-Question: "${query}"
+The student asked this question WITHOUT selecting any subject. Auto-detect the subject and answer clearly in ${detectedLang}.
+Question: "${query || "See attached image"}"
 Return ONLY valid JSON:
 {
   "detectedSubject": "Indian Polity | History | Geography | Economy | Mathematics | Reasoning | General Science | Computer Awareness | English Language | Hindi Grammar | Current Affairs & Static GK",
@@ -1240,7 +1259,7 @@ Return ONLY valid JSON:
 
       if (!result) {
         const dbRows = db.prepare("SELECT * FROM questions").all();
-        result = solveDoubtFromBank(query, dbRows);
+        result = solveDoubtFromBank(resolvedQuery, dbRows);
       }
 
       // Save to SQLite doubt history
@@ -1249,7 +1268,7 @@ Return ONLY valid JSON:
           INSERT INTO doubts (query, detected_subject, answer, explanation, tip, source, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)
         `).run(
-          query,
+          resolvedQuery,
           result.detectedSubject,
           result.answer,
           result.explanation,
@@ -1260,7 +1279,7 @@ Return ONLY valid JSON:
         result.id = Number(ins.lastInsertRowid);
       } catch {}
 
-      return sendJSON(req, res, 200, { query, ...result });
+      return sendJSON(req, res, 200, { query: resolvedQuery, ...result });
     }
 
     // Recent Doubts History

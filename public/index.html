@@ -85,12 +85,12 @@
     </header>
 
     <main>
-      <!-- ==================== 1. SETUP VIEW ==================== -->
-      <section id="viewSetup" class="view fade-in">
+      <!-- ==================== 0. HOME DASHBOARD VIEW ==================== -->
+      <section id="viewHome" class="view fade-in">
         <!-- Resume unfinished test banner -->
         <div id="resumeBanner" class="resume-banner hidden" role="region" aria-label="Resume saved test">
           <div class="resume-copy">
-            <strong>Adhoora Test Saved Hai</strong>
+            <strong>Unfinished Test Saved</strong>
             <span id="resumeMeta">Resume where you left off</span>
           </div>
           <div class="resume-actions">
@@ -126,12 +126,62 @@
           </div>
         </div>
 
+        <div class="card home-hero">
+          <h1 class="page-title">Abhyas AI</h1>
+          <p class="page-sub">Choose what you want to practice today.</p>
+
+          <div class="home-grid" role="navigation" aria-label="Main sections">
+            <button type="button" class="home-tile tile-mock" id="homeCardMock">
+              <span class="tile-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              </span>
+              <span class="tile-title">Mock Test</span>
+              <span class="tile-desc">Subject-wise &amp; full exams</span>
+            </button>
+
+            <button type="button" class="home-tile tile-doubt" id="homeCardDoubt">
+              <span class="tile-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              </span>
+              <span class="tile-title">Ask AI Doubt</span>
+              <span class="tile-desc">Type, photo or camera</span>
+            </button>
+
+            <button type="button" class="home-tile tile-notes" id="homeCardNotes">
+              <span class="tile-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              </span>
+              <span class="tile-title">Study Notes</span>
+              <span class="tile-desc">Revision notes &amp; PDF</span>
+            </button>
+
+            <button type="button" class="home-tile tile-hist" id="homeCardHistory">
+              <span class="tile-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+              </span>
+              <span class="tile-title">History</span>
+              <span class="tile-desc">Scores &amp; analytics</span>
+            </button>
+          </div>
+
+          <button type="button" class="home-saved-link" id="homeCardSaved">
+            <span>Saved Questions Notebook</span>
+            <span>→</span>
+          </button>
+        </div>
+
+        <footer class="footer-note">Abhyas AI v2.1 • <strong>Made by Shubham</strong></footer>
+      </section>
+
+      <!-- ==================== 1. SETUP VIEW ==================== -->
+      <section id="viewSetup" class="view hidden fade-in">
         <div class="card hero-card">
-          <div class="hero-header">
+          <div class="hist-top">
             <div>
-              <h1 class="page-title">Mock Test Setup</h1>
-              <p class="page-sub">Select your exam &amp; subject to begin.</p>
+              <h1 class="page-title" style="margin-bottom:2px;">Mock Test Setup</h1>
+              <p class="page-sub" style="margin:0;">Select your exam &amp; subject to begin.</p>
             </div>
+            <button class="btn btn-secondary btn-sm" id="btnSetupBackHome" type="button">← Home</button>
           </div>
 
           <div class="form-grid">
@@ -404,11 +454,12 @@
           </div>
 
           <div class="result-actions no-print">
-            <button class="btn btn-primary" id="btnNewTest" type="button">Naya Test Lein</button>
-            <button class="btn btn-secondary hidden" id="btnRetryWrong" type="button">Retry Wrong Questions</button>
-            <button class="btn btn-ghost" id="btnRetakeSame" type="button">Retake Same Setup</button>
-            <button class="btn btn-ghost" id="btnPrintResult" type="button">Print / PDF</button>
-            <button class="btn btn-ghost" id="btnViewHistoryFromResult" type="button">History Dekhein</button>
+            <button class="btn btn-primary" id="btnNewTest" type="button">New Test</button>
+            <button class="btn btn-secondary hidden" id="btnRetryWrong" type="button">Retry Wrong</button>
+            <button class="btn btn-secondary" id="btnRetakeSame" type="button">Retake</button>
+            <button class="btn btn-secondary" id="btnPrintResult" type="button">Print / PDF</button>
+            <button class="btn btn-secondary" id="btnViewHistoryFromResult" type="button">History</button>
+            <button class="btn btn-ghost" id="btnHomeFromResult" type="button">← Home</button>
           </div>
         </div>
 
@@ -433,11 +484,11 @@
           <div class="hist-top">
             <div>
               <h2 class="page-title" style="margin-bottom:2px;">History &amp; Analytics</h2>
-              <p class="page-sub" style="margin:0;">Backend SQLite mein saved aapke sabhi tests ka record. Kisi bhi test par click karke solutions dobara dekhein.</p>
+              <p class="page-sub" style="margin:0;">Your saved test scores &amp; progress.</p>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-secondary btn-sm" id="btnGoBookmarksFromHist" type="button">Saved Doubts</button>
-              <button class="btn btn-secondary btn-sm" id="btnBackToSetup" type="button">← Setup</button>
+              <button class="btn btn-secondary btn-sm" id="btnGoBookmarksFromHist" type="button">Saved</button>
+              <button class="btn btn-secondary btn-sm" id="btnBackToSetup" type="button">← Home</button>
             </div>
           </div>
 
@@ -485,12 +536,12 @@
         <div class="card">
           <div class="hist-top">
             <div>
-              <h2 class="page-title" style="margin-bottom:2px;">Saved Revision Notebook</h2>
-              <p class="page-sub" style="margin:0;">Exam se pehle revise karne ke liye aapke save kiye hue difficult sawal.</p>
+              <h2 class="page-title" style="margin-bottom:2px;">Saved Questions</h2>
+              <p class="page-sub" style="margin:0;">Your bookmarked questions for quick revision.</p>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm hidden" id="btnPracticeSaved" type="button">Practice Saved</button>
-              <button class="btn btn-secondary btn-sm" id="btnBookmarksBack" type="button">← Setup</button>
+              <button class="btn btn-secondary btn-sm" id="btnBookmarksBack" type="button">← Home</button>
             </div>
           </div>
           <div id="bookmarksList"></div>
@@ -498,19 +549,41 @@
         <footer class="footer-note">Abhyas AI v2.1 • <strong>Made by Shubham</strong></footer>
       </section>
 
-      <!-- ==================== 6. ASK AI DOUBT SOLVER (AUTO-DETECT) ==================== -->
+      <!-- ==================== 6. ASK AI DOUBT SOLVER (TEXT + PHOTO + CAMERA) ==================== -->
       <section id="viewDoubt" class="view hidden fade-in">
         <div class="card">
           <div class="hist-top">
             <div>
-              <h2 class="page-title" style="margin-bottom:2px;">Ask AI Doubt Solver</h2>
-              <p class="page-sub" style="margin:0;">Koi subject select karne ki zaroorat nahi! Seedha apna sawal likhein (Hindi, English, Hinglish ya Math) — AI khud subject detect karke answer dega.</p>
+              <h2 class="page-title" style="margin-bottom:2px;">Ask AI Doubt</h2>
+              <p class="page-sub" style="margin:0;">Type, upload a photo, or scan your question.</p>
             </div>
-            <button class="btn btn-secondary btn-sm" id="btnDoubtBack" type="button">← Mock Test</button>
+            <button class="btn btn-secondary btn-sm" id="btnDoubtBack" type="button">← Home</button>
           </div>
 
           <div class="doubt-input-wrap">
-            <textarea id="doubtInput" rows="3" maxlength="800" placeholder="Koi bhi sawal likhein: '480 ka 25%?', 'Article 21 kya hai?', '2, 6, 12, 20, ?'"></textarea>
+            <div class="doubt-media-bar">
+              <button type="button" class="btn btn-secondary btn-sm doubt-media-btn" id="btnDoubtCamera">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>Camera</span>
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm doubt-media-btn" id="btnDoubtUpload">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span>Upload Photo</span>
+              </button>
+              <input type="file" id="doubtCameraInput" accept="image/*" capture="environment" class="hidden" aria-label="Take question photo with camera" />
+              <input type="file" id="doubtPhotoInput" accept="image/*" class="hidden" aria-label="Upload question photo" />
+            </div>
+
+            <div id="doubtPhotoPreviewWrap" class="doubt-photo-preview hidden">
+              <img id="doubtPhotoPreview" src="" alt="Attached question preview" />
+              <div class="doubt-photo-meta">
+                <span id="doubtPhotoName">Photo ready</span>
+                <button type="button" class="btn btn-sm btn-ghost" id="btnRemoveDoubtPhoto">Remove ✕</button>
+              </div>
+            </div>
+            <div id="doubtOcrStatus" class="doubt-ocr-status hidden" role="status" aria-live="polite"></div>
+
+            <textarea id="doubtInput" rows="3" maxlength="800" placeholder="Type your question (or snap/upload a photo above)…"></textarea>
             <div class="chip-row" id="doubtExamples">
               <button type="button" class="chip" data-q="480 ka 25% kitna hota hai?">480 ka 25%?</button>
               <button type="button" class="chip" data-q="Article 21 kya hai?">Article 21</button>
@@ -519,7 +592,7 @@
               <button type="button" class="chip" data-q="Kesavananda Bharati basic structure">Basic Structure</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-              <button class="btn btn-primary" id="btnAskDoubt" type="button">Detect &amp; Solve Answer →</button>
+              <button class="btn btn-primary" id="btnAskDoubt" type="button">Solve Answer →</button>
               <button class="btn btn-secondary btn-sm" id="btnClearDoubt" type="button">Clear</button>
             </div>
           </div>
@@ -559,10 +632,10 @@
         <div class="card no-print">
           <div class="hist-top">
             <div>
-              <h2 class="page-title" style="margin-bottom:2px;">VVI Study Notes Generator</h2>
-              <p class="page-sub" style="margin:0;">Kisi bhi exam ya topic ke crisp revision notes aur VVI flashcards generate karein — seedha Print ya PDF save karein.</p>
+              <h2 class="page-title" style="margin-bottom:2px;">Study Notes</h2>
+              <p class="page-sub" style="margin:0;">Generate &amp; print quick revision notes.</p>
             </div>
-            <button class="btn btn-secondary btn-sm" id="btnNotesBack" type="button">← Mock Test</button>
+            <button class="btn btn-secondary btn-sm" id="btnNotesBack" type="button">← Home</button>
           </div>
 
           <div class="form-grid">
