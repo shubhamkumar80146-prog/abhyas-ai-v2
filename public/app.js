@@ -2569,33 +2569,40 @@
       showView(target, { fromPopState: true });
     });
 
-    // Student Name Greeting (optional, editable, saved privately per student)
-    const nameForm = $("studentNameForm");
-    const nameInput = $("studentNameInput");
-    const editNameBtn = $("btnEditStudentName");
+    // One-Time Welcome Name Popup Modal (cannot be dismissed or changed after saving)
+    const nameForm = $("nameModalForm");
+    const nameInput = $("nameModalInput");
+    const nameErr = $("nameModalError");
+    const nameOverlay = $("nameModalOverlay");
     if (nameForm && nameInput) {
       nameForm.addEventListener("submit", (e) => {
         e.preventDefault();
         const cleaned = (nameInput.value || "").trim().replace(/\s+/g, " ").slice(0, 40);
         if (cleaned.length < 2) {
-          toast("Please enter at least 2 letters for your name.", true);
+          if (nameErr) nameErr.classList.remove("hidden");
           nameInput.focus();
           return;
         }
+        if (nameErr) nameErr.classList.add("hidden");
         state.studentName = cleaned;
         lsSet(KEYS.STUDENT_NAME, cleaned);
         applyStudentName(cleaned);
         toast(`Welcome, ${cleaned}!`);
       });
-    }
-    if (editNameBtn && nameForm && nameInput) {
-      editNameBtn.addEventListener("click", () => {
-        nameInput.value = state.studentName || "";
-        nameForm.classList.remove("hidden");
-        editNameBtn.classList.add("hidden");
-        nameInput.focus();
-        nameInput.select();
+      nameInput.addEventListener("input", () => {
+        if ((nameInput.value || "").trim().length >= 2 && nameErr) {
+          nameErr.classList.add("hidden");
+        }
       });
+    }
+    if (nameOverlay) {
+      // Block Esc from closing the mandatory one-time name popup
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !nameOverlay.classList.contains("hidden")) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
     }
   }
 
@@ -2603,16 +2610,18 @@
     const clean = String(rawName || "").trim().replace(/\s+/g, " ").slice(0, 40);
     state.studentName = clean;
     const greetEl = $("homeGreeting");
-    const formEl = $("studentNameForm");
-    const editEl = $("btnEditStudentName");
+    const overlay = $("nameModalOverlay");
     if (clean) {
       if (greetEl) greetEl.textContent = `Welcome, ${clean}`;
-      if (formEl) formEl.classList.add("hidden");
-      if (editEl) editEl.classList.remove("hidden");
+      if (overlay) overlay.classList.add("hidden");
     } else {
       if (greetEl) greetEl.textContent = "Welcome to Abhyas AI";
-      if (formEl) formEl.classList.remove("hidden");
-      if (editEl) editEl.classList.add("hidden");
+      if (overlay) {
+        overlay.classList.remove("hidden");
+        if (splashDone) {
+          try { $("nameModalInput")?.focus(); } catch {}
+        }
+      }
     }
   }
 

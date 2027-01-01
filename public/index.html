@@ -46,6 +46,21 @@
     </div>
   </div>
 
+  <!-- First-Visit Name Popup Modal (one-time, locked after save) -->
+  <div id="nameModalOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="nameModalTitle">
+    <form id="nameModalForm" class="modal-card name-modal-card" autocomplete="off" novalidate>
+      <img src="/logo-mark.png" alt="Abhyas AI" class="name-modal-logo" width="56" height="56" />
+      <h2 id="nameModalTitle" class="modal-title" style="margin-bottom:4px;">Welcome to Abhyas AI</h2>
+      <p class="modal-desc" style="margin-bottom:14px;">Enter your name to get started.</p>
+      <input type="text" id="nameModalInput" class="name-modal-input" maxlength="40" placeholder="Enter your full name" aria-label="Your full name" required />
+      <div id="nameModalError" class="err-msg hidden" style="text-align:left;margin-top:6px;">Please enter your name (at least 2 letters).</div>
+      <div class="name-lock-note">Note: Your name cannot be changed later.</div>
+      <button type="submit" class="btn btn-primary btn-cta" id="btnNameModalSave" style="margin-top:12px;">
+        <span>Continue →</span>
+      </button>
+    </form>
+  </div>
+
   <!-- Toast Container -->
   <div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
 
@@ -127,18 +142,8 @@
         </div>
 
         <div class="card home-hero">
-          <div class="home-greet-row">
-            <h1 class="page-title" id="homeGreeting">Welcome to Abhyas AI</h1>
-            <button type="button" class="edit-name-btn hidden" id="btnEditStudentName" aria-label="Edit your name" title="Edit name">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-            </button>
-          </div>
+          <h1 class="page-title" id="homeGreeting">Welcome to Abhyas AI</h1>
           <p class="page-sub" id="homeSub">Choose what you want to practice today.</p>
-
-          <form id="studentNameForm" class="name-prompt" autocomplete="off">
-            <input type="text" id="studentNameInput" maxlength="40" placeholder="Enter your name" aria-label="Your name" />
-            <button type="submit" class="btn btn-primary btn-sm" id="btnSaveStudentName">Save</button>
-          </form>
 
           <div class="home-grid" role="navigation" aria-label="Main sections">
             <button type="button" class="home-tile tile-mock" id="homeCardMock">
