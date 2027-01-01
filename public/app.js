@@ -2188,6 +2188,28 @@
         el.textContent = el.textContent.replace(/\s*[•·|]\s*Generated:\s*[^•·|]+$/i, "").trim();
       });
 
+      // Replace CSS custom properties on cloned SVG accuracy ring with concrete print hex colors
+      clone.querySelectorAll(".ring-fg").forEach((circle) => {
+        const s = String(circle.style.stroke || circle.getAttribute("stroke") || "");
+        let strokeColor = "#177041";
+        if (s.includes("--gold")) strokeColor = "#C29124";
+        else if (s.includes("--bad")) strokeColor = "#B42318";
+        else if (s.includes("--ok")) strokeColor = "#177041";
+        else if (s.startsWith("#") || s.startsWith("rgb")) strokeColor = s;
+        circle.style.transition = "none";
+        circle.style.stroke = strokeColor;
+        circle.style.fill = "none";
+        circle.setAttribute("stroke", strokeColor);
+        circle.setAttribute("fill", "none");
+      });
+      clone.querySelectorAll(".ring-bg").forEach((circle) => {
+        circle.style.fill = "none";
+        circle.style.stroke = "#E6DFD2";
+        circle.setAttribute("fill", "none");
+        circle.setAttribute("stroke", "#E6DFD2");
+      });
+      clone.querySelectorAll(".coach-banner").forEach((el) => el.remove());
+
       // Upgrade Key Exam Points into numbered, cleanly separated bilingual cards
       const pointsList = clone.querySelector(".notes-points");
       if (pointsList) {
@@ -2554,21 +2576,32 @@
   .rev-exp-title { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: #8A6514; margin-bottom: 3px; }
   .doubt-ans-box { background: #EBF7F0; border-color: #B7DEC8; }
   .doubt-ans-text { font-weight: 800; font-size: 15px; color: #0E4D2B; }
-  .result-hero { display: flex; gap: 18px; align-items: center; margin-bottom: 12px; border: 1px solid #DDD6C9; border-radius: 10px; padding: 12px 14px; }
-  .ring-wrap { width: 92px; height: 92px; position: relative; flex-shrink: 0; }
-  .ring-wrap svg { width: 92px; height: 92px; transform: rotate(-90deg); }
-  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 800; }
+  .result-hero { display: flex; gap: 18px; align-items: center; margin-bottom: 14px; border: 1px solid #DDD6C9; border-radius: 10px; padding: 14px 16px; break-inside: avoid; background: #FCFBF8; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ring-wrap { width: 96px; height: 96px; position: relative; flex-shrink: 0; }
+  .ring-wrap svg { width: 96px; height: 96px; transform: rotate(-90deg); display: block; }
+  .ring-bg { fill: none !important; stroke: #E6DFD2; stroke-width: 10; }
+  .ring-fg { fill: none !important; stroke-width: 10; stroke-linecap: round; }
+  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .ring-val { font-size: 20px; font-weight: 800; color: #18231E; line-height: 1.05; }
+  .ring-lbl { font-size: 9.5px; font-weight: 700; color: #5E6C65; margin-top: 2px; }
+  .result-summary-copy { flex: 1; min-width: 0; }
+  .result-kicker { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #8A6514; margin-bottom: 2px; }
   .result-kpis { display: flex; flex-wrap: wrap; gap: 8px; }
-  .kpi-chip { border: 1px solid #E2DDD2; border-radius: 7px; padding: 5px 10px; background: #FCFBF8; }
-  .kpi-val { display: block; font-weight: 800; font-size: 13.5px; }
+  .kpi-chip { border: 1px solid #E2DDD2; border-radius: 7px; padding: 5px 10px; background: #FFFFFF; }
+  .kpi-val { display: block; font-weight: 800; font-size: 13.5px; color: #18231E; }
+  .kpi-ok .kpi-val { color: #146338; }
+  .kpi-bad .kpi-val { color: #B42318; }
+  .kpi-warn .kpi-val { color: #8A6514; }
   .kpi-lbl { font-size: 10px; color: #5E6C65; }
-  .breakdown-list { display: flex; flex-direction: column; gap: 6px; }
-  .bd-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; }
-  .bd-track { height: 7px; border-radius: 99px; background: #EFEAE0; overflow: hidden; }
-  .bd-fill { height: 100%; background: #1E3F35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .breakdown-wrap { margin: 14px 0 18px; break-inside: avoid; }
+  .breakdown-list { display: flex; flex-direction: column; gap: 8px; }
+  .bd-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 3px; }
+  .bd-track { height: 7px; border-radius: 99px; background: #EFEAE0; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bd-fill { height: 100%; background: #1E3F35; border-radius: 99px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .bd-fill.good { background: #177041; }
   .bd-fill.mid { background: #C29124; }
   .bd-fill.low { background: #B42318; }
+  .coach-banner { display: none !important; }
   .print-foot {
     margin-top: 22px;
     padding-top: 10px;
@@ -2629,7 +2662,7 @@
     </header>
     ${clone.innerHTML}
     <footer class="print-foot">
-      <span>Abhyas AI v2.2</span>
+      <span>Abhyas AI v2.2.1</span>
       <span>Designed &amp; Developed by <strong>Shubham Sharma</strong></span>
     </footer>
   </main>
@@ -2925,12 +2958,11 @@
         await navigator.clipboard.writeText(lastNotesText);
         toast("Notes copied!");
       } catch {
-        toast("Copy not supported here — use Download", true);
+        toast("Copy not supported here — use Save / Print PDF", true);
       }
     });
-    $("btnDownloadNotes").addEventListener("click", () => {
-      const slug = ($("notesSubject").value || "notes").toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      downloadPrintableHTML("notesOutputCard", `abhyas-ai-${slug}-notes.html`, $("notesOutputTitle").textContent || "Abhyas AI Notes");
+    $("btnDownloadNotes")?.addEventListener("click", () => {
+      printElement("notesOutputCard", $("notesOutputTitle").textContent || "Abhyas AI Study Notes");
     });
 
     // Browser / Android Hardware Back Button Handling (never accidentally close the site!)
