@@ -1,7 +1,7 @@
 {
   "name": "abhyas-ai-test-series",
   "version": "2.1.0",
-  "description": "Abhyas AI – Zero-Repeat VVI Mock Test Series, Study Notes & Auto-Detect Doubt Solver. Made by Shubham.",
+  "description": "Abhyas AI – Zero-Repeat VVI Mock Test Series, Study Notes & Auto-Detect Doubt Solver. Designed & Developed by Shubham Sharma.",
   "scripts": {
     "start": "node local-server.js",
     "dev": "node --watch local-server.js"
