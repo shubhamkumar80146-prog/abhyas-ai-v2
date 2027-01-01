@@ -1007,13 +1007,14 @@
     if (!state.lastResult) return;
     const { record, questions, answers } = state.lastResult;
 
-    let headline = "Accha Abhyas!";
-    if (record.accuracy >= 85) headline = "Jabardast Performance! 🔥";
-    else if (record.accuracy >= 65) headline = "Bahut Badhiya Score!";
-    else if (record.accuracy >= 40) headline = "Sahi Disha Mein Ho!";
-    else headline = "Dobara Practice Karein!";
+    const nameSuffix = state.studentName ? `, ${state.studentName}` : "";
+    let headline = `Good Effort${nameSuffix}!`;
+    if (record.accuracy >= 85) headline = `Excellent Work${nameSuffix}!`;
+    else if (record.accuracy >= 65) headline = `Great Score${nameSuffix}!`;
+    else if (record.accuracy >= 40) headline = `Good Progress${nameSuffix}!`;
+    else headline = `Keep Practicing${nameSuffix}!`;
 
-    $("resultKicker").textContent = `${record.exam} • ${record.difficulty || "Medium"}`;
+    $("resultKicker").textContent = (state.studentName ? `${state.studentName} • ` : "") + `${record.exam} • ${record.difficulty || "Medium"}`;
     $("resultHeadline").textContent = headline;
     $("resultSubtitle").textContent =
       `${record.subject} • ${record.language} • ${record.date}` +
@@ -1062,7 +1063,7 @@
       if (weak && weak.accuracy < 75 && coachEl) {
         state.weakSubjectName = weak.subject;
         $("coachTitle").textContent = `Focus Topic: ${weak.subject} (${weak.accuracy}% accuracy)`;
-        $("coachText").textContent = `Is subject mein ${weak.wrong} galat hue — 10 sawal ka quick practice karke pakka kar lo!`;
+        $("coachText").textContent = `${weak.wrong} incorrect here — try a quick 10-question practice set to strengthen it.`;
         coachEl.classList.remove("hidden");
       } else if (coachEl) {
         coachEl.classList.add("hidden");
@@ -1230,7 +1231,7 @@
       exp.className = "rev-exp";
       const expTitle = document.createElement("div");
       expTitle.className = "rev-exp-title";
-      expTitle.textContent = "Iska Answer Ye Kyun Hai?";
+      expTitle.textContent = "Explanation";
       const expBody = document.createElement("div");
       expBody.textContent = localized.explanation;
       exp.appendChild(expTitle);
@@ -1541,7 +1542,7 @@
         exp.className = "rev-exp";
         const expTitle = document.createElement("div");
         expTitle.className = "rev-exp-title";
-        expTitle.textContent = "Iska Answer Ye Kyun Hai?";
+        expTitle.textContent = "Explanation";
         const expBody = document.createElement("div");
         expBody.textContent = localized.explanation;
         exp.appendChild(expTitle);
@@ -2567,11 +2568,58 @@
       }
       showView(target, { fromPopState: true });
     });
+
+    // Student Name Greeting (optional, editable, saved privately per student)
+    const nameForm = $("studentNameForm");
+    const nameInput = $("studentNameInput");
+    const editNameBtn = $("btnEditStudentName");
+    if (nameForm && nameInput) {
+      nameForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const cleaned = (nameInput.value || "").trim().replace(/\s+/g, " ").slice(0, 40);
+        if (cleaned.length < 2) {
+          toast("Please enter at least 2 letters for your name.", true);
+          nameInput.focus();
+          return;
+        }
+        state.studentName = cleaned;
+        lsSet(KEYS.STUDENT_NAME, cleaned);
+        applyStudentName(cleaned);
+        toast(`Welcome, ${cleaned}!`);
+      });
+    }
+    if (editNameBtn && nameForm && nameInput) {
+      editNameBtn.addEventListener("click", () => {
+        nameInput.value = state.studentName || "";
+        nameForm.classList.remove("hidden");
+        editNameBtn.classList.add("hidden");
+        nameInput.focus();
+        nameInput.select();
+      });
+    }
+  }
+
+  function applyStudentName(rawName) {
+    const clean = String(rawName || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    state.studentName = clean;
+    const greetEl = $("homeGreeting");
+    const formEl = $("studentNameForm");
+    const editEl = $("btnEditStudentName");
+    if (clean) {
+      if (greetEl) greetEl.textContent = `Welcome, ${clean}`;
+      if (formEl) formEl.classList.add("hidden");
+      if (editEl) editEl.classList.remove("hidden");
+    } else {
+      if (greetEl) greetEl.textContent = "Welcome to Abhyas AI";
+      if (formEl) formEl.classList.remove("hidden");
+      if (editEl) editEl.classList.add("hidden");
+    }
   }
 
   // ==================== BOOT ====================
   async function boot() {
     bindEvents();
+    applyStudentName(lsGet(KEYS.STUDENT_NAME, ""));
     const initialHash = (window.location.hash || "").replace(/^#/, "");
     const mapped = HASH_VIEW[initialHash];
     const startView = (mapped && mapped !== "viewExam" && mapped !== "viewResult") ? mapped : "viewHome";

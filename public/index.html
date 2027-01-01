@@ -127,8 +127,18 @@
         </div>
 
         <div class="card home-hero">
-          <h1 class="page-title">Abhyas AI</h1>
-          <p class="page-sub">Choose what you want to practice today.</p>
+          <div class="home-greet-row">
+            <h1 class="page-title" id="homeGreeting">Welcome to Abhyas AI</h1>
+            <button type="button" class="edit-name-btn hidden" id="btnEditStudentName" aria-label="Edit your name" title="Edit name">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            </button>
+          </div>
+          <p class="page-sub" id="homeSub">Choose what you want to practice today.</p>
+
+          <form id="studentNameForm" class="name-prompt" autocomplete="off">
+            <input type="text" id="studentNameInput" maxlength="40" placeholder="Enter your name" aria-label="Your name" />
+            <button type="submit" class="btn btn-primary btn-sm" id="btnSaveStudentName">Save</button>
+          </form>
 
           <div class="home-grid" role="navigation" aria-label="Main sections">
             <button type="button" class="home-tile tile-mock" id="homeCardMock">
@@ -405,7 +415,7 @@
 
             <div class="result-summary-copy">
               <div class="result-kicker" id="resultKicker">Test Completed</div>
-              <h2 class="page-title" style="margin-bottom:4px;" id="resultHeadline">Shandar Prayas!</h2>
+              <h2 class="page-title" style="margin-bottom:4px;" id="resultHeadline">Test Complete!</h2>
               <p class="page-sub" style="margin-bottom:12px;" id="resultSubtitle"></p>
 
               <div class="result-kpis">
@@ -459,7 +469,7 @@
             <button class="btn btn-secondary" id="btnRetakeSame" type="button">Retake</button>
             <button class="btn btn-secondary" id="btnPrintResult" type="button">Print / PDF</button>
             <button class="btn btn-secondary" id="btnViewHistoryFromResult" type="button">History</button>
-            <button class="btn btn-ghost" id="btnHomeFromResult" type="button">← Home</button>
+            <button class="btn btn-secondary" id="btnHomeFromResult" type="button">← Home</button>
           </div>
         </div>
 
