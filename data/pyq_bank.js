@@ -823,7 +823,7 @@ const PYQ_BANK = [
   {
     subject: "Indian Polity", difficulty: "Medium",
     examTags: "SSC CGL, SSC CHSL, SSC CPO, SSC MTS, UP Police, Bihar Police, RRB NTPC, UPSC CSE",
-    pyqTag: "SSC CGL Tier-1",
+    pyqTag: "Constitutional Writ PYQ",
     en: {
       question: "Which writ is issued by a higher court to prohibit a lower court or tribunal from exceeding its jurisdiction?",
       options: ["Mandamus", "Habeas Corpus", "Prohibition", "Quo Warranto"],
